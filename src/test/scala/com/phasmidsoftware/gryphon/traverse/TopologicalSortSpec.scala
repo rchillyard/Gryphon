@@ -247,4 +247,5 @@ class TopologicalSortSpec extends AnyFlatSpec with should.Matchers {
         fail("graph construction failed", x)
     }
   }
+
 }

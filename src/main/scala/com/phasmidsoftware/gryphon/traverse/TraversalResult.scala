@@ -50,6 +50,21 @@ trait KeyedResult[T] {
   def vertexTraverse(k: Key): Option[T]
 }
 
+/**
+ * Result of a graph traversal whose entries are addressed by vertices.
+ *
+ * A traversal result represents the values recorded during a traversal, such as
+ * reached vertices, parent edges, distances, or other traversal-specific data.
+ * Each stored value is associated with a vertex key of type `V`, and lookups
+ * return an optional result to reflect that a vertex may not have been reached
+ * or may not have an associated recorded value.
+ *
+ * This trait is the vertex-keyed branch of [[KeyedResult]], fixing the key used
+ * by the keyed-result abstraction to the graph vertex type.
+ *
+ * @tparam V the vertex type used to address traversal entries
+ * @tparam T the value type stored for each reached or recorded vertex
+ */
 trait TraversalResult[V, T] extends KeyedResult[T] {
 
   /** Fixed to the vertex type: this branch is addressed by vertex. */

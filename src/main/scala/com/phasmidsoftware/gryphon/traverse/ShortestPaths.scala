@@ -155,6 +155,11 @@ object ShortestPaths:
    * ShortestPaths.acyclic(dag, 0, TopologicalSort.sort(dag).get)
    * }}}
    *
+   * The `.get` is known to be a wart, and is deliberately still here: #188 proposed a throwing
+   * variant of `sort`, and #193 proposes making `sort` return a `Try` instead — which would make
+   * that variant redundant, since `Try.get` rethrows with a message. #188 is held until #193 is
+   * decided, rather than adding a public method and deleting it one release later.
+   *
    * The order is what decides which of several equal-cost predecessors is recorded, so the order
    * is the parameter. A `(using Random)` would not have reached it -- see
    * `AcyclicShortestPaths.shortestPaths` for why that was rejected under #154, and #158 for this.

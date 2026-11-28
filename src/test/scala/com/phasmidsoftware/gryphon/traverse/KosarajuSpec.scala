@@ -113,12 +113,21 @@ class KosarajuSpec extends AnyFlatSpec with should.Matchers:
     singletons.distinct.size shouldBe 3
   }
 
-  it should "assign vertex 1 a different SCC id from vertex 4 (1->4 is a cross edge)" in {
+  // These two used to be annotated "1->4 is a cross edge" and "3->6 is a cross edge". Edge
+  // classification is a property of ONE depth-first search, not of the graph: 4 is a sink, so any
+  // DFS reaching 1 before 4 makes 1->4 a TREE edge, and 3 is a source, so a DFS seeded there that
+  // picks 6 first does the same for 3->6 -- and adjacency iteration is shuffled, so neither is
+  // even stable between runs. The annotation did no work besides: an edge between two strong
+  // components can be a tree, forward or cross edge indifferently. What makes these pairs
+  // separate is one-way reachability, which is a property of the graph, so that is what is
+  // named (#189).
+
+  it should "assign vertex 1 a different SCC id from vertex 4 (1->4, and 4 is a sink)" in {
     val result = kosaraju[Int, Unit](loadDirectedGraph("directed.graph"))
     result.map(1) should not be result.map(4)
   }
 
-  it should "assign vertex 3 a different SCC id from vertex 6 (3->6 is a cross edge)" in {
+  it should "assign vertex 3 a different SCC id from vertex 6 (3->6, and 3 is a source)" in {
     val result = kosaraju[Int, Unit](loadDirectedGraph("directed.graph"))
     result.map(3) should not be result.map(6)
   }

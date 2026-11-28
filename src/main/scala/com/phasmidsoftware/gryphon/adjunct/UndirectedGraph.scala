@@ -72,18 +72,26 @@ case class UndirectedGraph[V, E](vertexMap: VertexMap[V])
    * one that establishes how many components there are — which is the engine's `dfs`, the same
    * call `isConnected` makes below.
    *
-   * This also handles the degenerate shapes without special-casing them: a self-loop is one extra
-   * edge over the forest bound, and so are parallel edges, were `fromTriplets` ever to admit them
-   * (#57).
+   * This also handles the degenerate shapes without special-casing them. A self-loop is one extra
+   * edge over the forest bound, and so is each parallel edge — and `fromTriplets` does build
+   * parallel edges, contrary to what this comment claimed until #189. That was #184's false
+   * premise surviving in one more place; #57 is about triplet orientation, not parallel edges.
+   * `CycleSpec` holds the case now, rather than the claim that it cannot arise.
    *
    * ==Why not a parent-aware traversal, which is what #53 proposed==
    *
-   * The textbook rule is "a back edge to anything other than the vertex you came from", and #53
-   * expected to express it through the engine once Visitor#20 supplied the predecessor. Visitor
-   * 1.10.0 does supply it, via `EvaluableFrom` and `ParentedVisitor`, and it is '''still not
-   * enough''': `Traversal.traverse` filters neighbours through the visited set '''before''' it
-   * calls `discover`, so a back edge is never reported to a visitor at all. The predecessor
-   * identifies which non-tree edges to ignore; it cannot show you the non-tree edges.
+   * The textbook rule is "an edge to an already-visited vertex that is not the one you came
+   * from", and #53 expected to express it through the engine once Visitor#20 supplied the
+   * predecessor. Visitor 1.10.0 does supply it, via `EvaluableFrom` and `ParentedVisitor`, and it
+   * is '''still not enough''': `Traversal.traverse` filters neighbours through the visited set
+   * '''before''' it calls `discover`, so such an edge is never reported to a visitor at all. The
+   * predecessor identifies which non-tree edges to ignore; it cannot show you the non-tree edges.
+   *
+   * That is worth stating in terms of visited vertices rather than as "a back edge to anything
+   * but your parent", which is the usual phrasing and which CLRS rules out: by Theorem 22.10
+   * every edge of an undirected graph is, under DFS, either a tree edge or a back edge, each
+   * classified at its first encounter. The edge back to your parent is therefore the tree edge
+   * met a second time -- not a back edge that the rule then has to exclude (#189).
    *
    * Reporting them would be a change to Visitor's engine rather than to its visitors. Counting
    * needs neither, and removes the hand-rolled DFS this method used to carry — which is what #53

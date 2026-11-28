@@ -21,10 +21,10 @@ import scala.annotation.nowarn
  * Each round halves the number of components, giving O(E log V) overall complexity.
  *
  * NOTE: this is a direct iterative algorithm and does not use the Visitor traversal engine.
- * The per-component minimum-edge scan in each round is embarrassingly parallel. It is NOT
- * parallelised, and that is settled rather than outstanding: see the note on
- * `cheapestCrossingEdges`, which gives the three reasons and closed #75. Two of them say the
- * change would be observable, so this is not a free optimisation waiting to be taken.
+ * The per-component minimum-edge scan in each round is embarrassingly parallel and is not
+ * parallelised. Whether it should be is open and '''unmeasured''' — see the note on
+ * `cheapestCrossingEdges` for what a parallel version would have to give up, and #75 for the
+ * measurement that would decide it.
  *
  * NOTE: intended for undirected weighted graphs only.
  */
@@ -141,35 +141,33 @@ private[traverse] object Boruvka:
    * This is the per-round embarrassingly parallel step: each vertex independently
    * inspects its crossing edges with no inter-vertex dependencies.
    *
-   * ==Not parallelised, and that is decided (#75, closed)==
+   * ==What a parallel version would have to give up (#75, open and unmeasured)==
    *
-   * Replacing the `foldLeft` below with a parallel fold over `vertices.par` is the obvious move,
-   * and it is rejected for three reasons — of which only the third was known when this was a
-   * CONSIDER:
+   * Replacing the `foldLeft` below with a parallel fold over the vertices is the obvious move. It
+   * has never been timed, so nothing here says whether it is worth doing — only what it would
+   * cost, so that a measurement can be weighed against something:
    *
-   *   1. '''It would change the answer.''' The guard below keeps the '''existing''' edge when the
-   *      two costs are equal, so on tied weights the winner is the first vertex in `vertices`
-   *      order to offer one — and `vertices` is `keySet.toSeq`, stable per graph instance and
-   *      reached by no `Random`. A parallel fold visits them in some other order and selects a
-   *      different tied edge. That is observable through `MST.boruvka`, whose result this object
-   *      documents as invariant and measures on fully tied weights, so it would be a '''silent'''
-   *      behavioural break — the same shape as the `dfs`/`dfsAll` change of 1.15.0 — and would
-   *      need a breaking release rather than a patch.
-   *   2. '''A correct parallel fold needs more than `Ordering[E]`.''' To be associative, the merge
-   *      must break ties the same way whatever the grouping, and that takes a total order on
-   *      '''edges''', not on weights. That is a new context bound on a public method, hence a
-   *      source break as well as a behavioural one.
-   *   3. '''It costs `ConnectivityOptimized`.''' Path compression mutates on read, so the parallel
-   *      version would have to run `ConnectivityLazy`. This was the original objection and is
-   *      still true.
+   *   1. '''`ConnectivityOptimized` goes.''' Path compression mutates on read, so a parallel
+   *      version has to run `ConnectivityLazy`. This is the original objection and the only one
+   *      that is forced: the other two below are consequences of a promise we chose to make.
+   *   2. '''The tie-break changes.''' The guard below keeps the '''existing''' edge when two costs
+   *      are equal, so on tied weights the winner is the first vertex in `vertices` order to offer
+   *      one — and `vertices` is `keySet.toSeq`, stable per graph instance and reached by no
+   *      `Random`. A parallel fold visits them in some other order and selects a different tied
+   *      edge.
+   *   3. ...which matters '''only because `mst` is documented invariant''' and measured on fully
+   *      tied weights. On tied weights the MST is genuinely not unique, so that guarantee records
+   *      an accident of the implementation rather than a property of the problem. If the speed-up
+   *      were real it would be reasonable to relax the note instead, in a release that can carry
+   *      a behavioural change. Keeping determinism '''and''' going parallel is also possible, but
+   *      needs a total order on '''edges''' rather than on weights, so that ties break the same
+   *      way whatever the grouping — a new context bound on a public method.
    *
-   * Against those: a constant factor of at most the core count, on a scan that is O(E) per round
-   * across O(log V) rounds, plus a `scala-parallel-collections` dependency that a library has to
-   * justify by the standard applied to `cats-kernel`. `Kruskal.mst` finishes a 1000-vertex graph
-   * in 67ms, so nothing here is under time pressure.
-   *
-   * Measuring first was the alternative and is not worth doing: reasons 1 and 2 settle the
-   * question whatever a clock would say.
+   * So the question is genuinely empirical, and the bound to beat is Amdahl's: whatever fraction
+   * of a run this scan actually occupies caps the gain, before `ConnectivityLazy` gives some of it
+   * back. `scala-parallel-collections` is not a dependency of this build, and a library has to
+   * justify one by the standard applied to `cats-kernel` — but a `Future`-based fold over chunks
+   * needs nothing new, so the dependency is not a reason to skip the measurement.
    *
    * @param graph    the undirected weighted graph.
    * @param vertices all vertex keys.

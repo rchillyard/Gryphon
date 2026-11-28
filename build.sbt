@@ -1,6 +1,6 @@
 // Gryphon project build file.
 
-ThisBuild / version := "1.15.0"
+ThisBuild / version := "1.15.1"
 
 ThisBuild / organization := "com.phasmidsoftware"
 
@@ -44,7 +44,7 @@ Test / scalacOptions ~= (_.filterNot(_ == "-Wnonunit-statement"))
 // The version scheme is PVP (see publish.sbt): a patch release must pass; a minor release may break compatibility,
 // on purpose and with a release note, by listing the breaks in mimaBinaryIssueFilters (or, after the release, by
 // moving previousRelease on). Note moduleName, not name: the published artifact is gryphon_3, not Gryphon_3.
-val previousRelease = "1.14.0"
+val previousRelease = "1.15.0"
 mimaPreviousArtifacts := Set(organization.value %% moduleName.value % previousRelease)
 
 // Deliberate breaks are listed in src/main/mima-filters/<previousRelease>.backwards.excludes,
@@ -57,10 +57,16 @@ mimaPreviousArtifacts := Set(organization.value %% moduleName.value % previousRe
 // were live and 81 filters in force where this comment had implied 36.
 //
 // There are none at present, and no mima-filters directory. Recreate it when a release next needs
-// a filter, and delete it again at that release's post-release. Done twice so far: 1.12.0's
-// fourteen at #124, the first time this rule was actually applied here, and the nineteen covering
-// 1.14.0's breaks at #170 -- seven for the methods that gained a `Random`, nine for the deprecated
-// aliases removed, three for ConnectedComponents returning a ConnectedResult.
+// a filter, and delete it again at that release's post-release. Done three times so far: 1.12.0's
+// fourteen at #124, the first time this rule was actually applied here; 1.14.0's at #170 -- seven
+// for the methods that gained a `Random`, nine for the deprecated aliases removed, three for
+// ConnectedComponents returning a ConnectedResult; and that same file, carrying by then 1.15.0's
+// own two for AcyclicShortestPaths, deleted here as previousRelease reaches 1.15.0 (#188).
+//
+// That deletion is the point of the rule, not an afterthought to it. 1.15.0 shipped without it,
+// so every one of those seventeen exemptions was still in force against a 1.15.1 that breaks
+// nothing -- which is exactly the state #107 found, and is invisible precisely because MiMa says
+// nothing either way. A patch release is the one place the check has to be unencumbered.
 
 // ============================================================================
 // MODULE DEFINITION

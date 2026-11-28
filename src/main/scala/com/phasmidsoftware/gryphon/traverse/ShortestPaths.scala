@@ -152,7 +152,7 @@ object ShortestPaths:
    *
    * {{{
    * given Random = Random(42)
-   * ShortestPaths.acyclic(dag, 0, TopologicalSort.sort(dag).get)
+   * ShortestPaths.acyclic(dag, 0, TopologicalSort.sortOrThrow(dag))
    * }}}
    *
    * The order is what decides which of several equal-cost predecessors is recorded, so the order

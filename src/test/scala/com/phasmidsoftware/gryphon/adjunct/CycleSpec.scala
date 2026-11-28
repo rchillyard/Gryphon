@@ -220,6 +220,26 @@ class CycleSpec extends AnyFlatSpec with should.Matchers:
       case other =>
         fail(s"unexpected: $other")
 
+  // #184's correction, reaching this method through #189. The isCyclic scaladoc said parallel
+  // edges were handled "were fromTriplets ever to admit them (#57)" -- but fromTriplets does
+  // admit them, and #57 is about triplet orientation, not parallel edges. The counting rule needs
+  // no special case: two edges between one pair of vertices is one more than the forest bound of
+  // order - componentCount. Asserted here rather than argued, because the claim it replaces was
+  // argued and was false. The attributes differ so the two edges cannot collapse into one equal
+  // object, which is the same precaution AcyclicOrderSpec's Cost type takes.
+  it should "return true for parallel edges between the same two vertices" in :
+    val triplets: Seq[Triplet[Int, Double, EdgeType]] = Seq(
+      Triplet(0, 1, Some(1.0), Undirected),
+      Triplet(0, 1, Some(2.0), Undirected)
+    )
+    undirectedTryGraph[Int, Double](Vertex.createWithSet)(triplets) match
+      case Success(g: UndirectedGraph[Int, Double] @unchecked) =>
+        g.order shouldBe 2
+        g.size shouldBe 2 // both survive -- this is the premise, and the part that was wrong
+        g.isCyclic shouldBe true
+      case other =>
+        fail(s"unexpected: $other")
+
   it should "return false for a disconnected forest (no cycles in any component)" in :
     // Two separate chains: 0-1-2 and 3-4
     val triplets: Seq[Triplet[Int, Unit, EdgeType]] = Seq(

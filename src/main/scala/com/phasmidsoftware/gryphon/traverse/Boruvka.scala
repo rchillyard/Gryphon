@@ -106,6 +106,13 @@ private[traverse] object Boruvka:
    * with the cheapest edge connecting the corresponding components. A crossing edge is an edge that
    * links two vertices residing in different components as determined by the disjoint-set structure.
    *
+   * Taking the '''cheapest''' of them, rather than merely a crossing one, is licensed by the '''cut
+   * property''' (S&W §4.3): given any cut of a graph with distinct edge weights, the minimum-weight
+   * crossing edge belongs to every minimum spanning tree. Kruskal and Prim each apply it to one cut
+   * at a time; Borůvka applies it to the cut around every component at once, which is why a round
+   * has no inter-component dependencies and #75 can consider parallelising it. This documentation
+   * had used the conclusion without ever naming the premise (#189).
+   *
    * This method requires the input map `cheapest` where each component's root vertex is mapped
    * to its cheapest crossing edge. It uses the `Connectivity` structure `wc` to evaluate the
    * disjoint components of vertices connected by an edge.

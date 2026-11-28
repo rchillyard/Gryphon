@@ -109,47 +109,6 @@ object TopologicalSort:
     Option.when(acyclic(graph, orderedVertices))(orderedVertices)
 
   /**
-   * Performs a topological sort on the given directed graph, throwing if it has a cycle.
-   *
-   * Identical to `sort` in every respect but the failure mode: where `sort` returns `None` for a
-   * cyclic graph, this throws. It is for the caller who has already established a DAG and wants
-   * the order itself rather than an `Option` of it — above all the caller of
-   * `ShortestPaths.acyclic`, which throws on a cyclic graph anyway, so routing its order through
-   * `Option.get` only moved the same failure one line earlier under a worse message:
-   *
-   * {{{
-   * given Random = Random(42)
-   * ShortestPaths.acyclic(dag, 0, TopologicalSort.sortOrThrow(dag))
-   * }}}
-   *
-   * ==Why `acyclic` does not simply take an `Option` instead==
-   *
-   * Letting the `Option` through untouched would read better still, and it is the wrong move.
-   * `sort` returns `None` to mean '''this graph has a cycle'''; an `Option` parameter would have
-   * to give `None` a meaning of its own, and the only available one is "use the graph's cached
-   * order". That conflates a failure with a default — a cyclic graph would stop reporting a cycle
-   * where the caller asked about it, and fall through to the memoized order, which throws
-   * somewhere else with a different message. The `.get` was ugly precisely because it forced the
-   * cycle to surface at the call site; this keeps it there and gives it a message worth reading.
-   * See #188.
-   *
-   * @param graph  the directed graph to sort.
-   * @param random the generator deciding the adjacency order, and hence which valid topological
-   *               order is returned; see `sort`.
-   * @tparam V the vertex attribute type.
-   * @tparam E the edge attribute type.
-   * @return the vertices of `graph` in topological order.
-   * @throws IllegalArgumentException if the graph contains a cycle. The type is the one
-   *                                  `AcyclicShortestPaths` already throws, so a caller sees a
-   *                                  single exception type whichever route the order took.
-   * @note Result: varies with adjacency order; pin a seed with `given Random` to fix it.
-   *       Every result is a valid topological order; which one you get is what varies.
-   */
-  def sortOrThrow[V, E](graph: DirectedGraph[V, E])(using random: Random = Random()): Seq[V] =
-    sort(graph)(using random).getOrElse(
-      throw IllegalArgumentException("TopologicalSort.sortOrThrow: graph contains a cycle"))
-
-  /**
    * Computes a `TopologicalSort` mapping from the given directed graph, or returns
    * `None` if the graph is cyclic.
    *

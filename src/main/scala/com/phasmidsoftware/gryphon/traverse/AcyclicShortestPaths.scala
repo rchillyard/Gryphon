@@ -120,7 +120,7 @@ private[traverse] object AcyclicShortestPaths:
    *
    * {{{
    * given Random = Random(42)
-   * val order = TopologicalSort.sortOrThrow(dag)   // seeded, and reproducible
+   * val order = TopologicalSort.sort(dag).get      // seeded, and reproducible (see #188, #193)
    * AcyclicShortestPaths.shortestPaths(dag, 0, order)
    * }}}
    *

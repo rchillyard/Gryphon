@@ -106,7 +106,7 @@ public class ShortestPaths {
         return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
                 JavaFacadeBridge$.MODULE$.dijkstraDouble(
                         graph.getScalaGraph(),
-                        (java.util.List) graph.weightedEdges(),
+                        (List) graph.weightedEdges(),
                         start,
                         random);
     }
@@ -256,7 +256,7 @@ public class ShortestPaths {
         return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
                 JavaFacadeBridge$.MODULE$.aStarDouble(
                         graph.getScalaGraph(),
-                        (java.util.List) graph.weightedEdges(),
+                        (List) graph.weightedEdges(),
                         start,
                         goal,
                         heuristic,
@@ -396,7 +396,7 @@ public class ShortestPaths {
         requireDirected(graph, "bellmanFord");
         return (Optional<Map<V, WeightedEdge<V, Double>>>) (Optional<?>)
                 JavaFacadeBridge$.MODULE$.bellmanFordDouble(
-                        (java.util.List) graph.weightedEdges(), start, random);
+                        (List) graph.weightedEdges(), start, random);
     }
 
     /**
@@ -488,7 +488,7 @@ public class ShortestPaths {
         requireDirected(graph, "findNegativeCycle");
         return (Optional<List<V>>) (Optional<?>)
                 JavaFacadeBridge$.MODULE$.findNegativeCycleDouble(
-                        (java.util.List) graph.weightedEdges(), start);
+                        (List) graph.weightedEdges(), start);
     }
 
     /**
@@ -515,7 +515,7 @@ public class ShortestPaths {
         requireDirected(graph, "findNegativeCycle");
         return (Optional<List<V>>) (Optional<?>)
                 JavaFacadeBridge$.MODULE$.findNegativeCycleDouble(
-                        (java.util.List) graph.weightedEdges(), start, random);
+                        (List) graph.weightedEdges(), start, random);
     }
 
     /**
@@ -601,7 +601,7 @@ public class ShortestPaths {
         requireDirected(graph, "acyclic");
         return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
                 JavaFacadeBridge$.MODULE$.acyclicShortestPathsDouble(
-                        (java.util.List) graph.weightedEdges(), start);
+                        (List) graph.weightedEdges(), start);
     }
 
     /**
@@ -673,11 +673,11 @@ public class ShortestPaths {
     public static <V> Map<V, WeightedEdge<V, Double>> acyclic(
             WeightedGraph<V, Double> graph,
             V start,
-            java.util.List<V> order) {
+            List<V> order) {
         requireDirected(graph, "acyclic");
         return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
                 JavaFacadeBridge$.MODULE$.acyclicShortestPathsDouble(
-                        (java.util.List) graph.weightedEdges(), start, order);
+                        (List) graph.weightedEdges(), start, order);
     }
 
     /**
@@ -702,7 +702,7 @@ public class ShortestPaths {
     public static <V, E> Map<V, WeightedEdge<V, E>> acyclic(
             WeightedGraph<V, E> graph,
             V start,
-            java.util.List<V> order,
+            List<V> order,
             BinaryOperator<E> combine,
             E zero,
             Comparator<E> comparator) {

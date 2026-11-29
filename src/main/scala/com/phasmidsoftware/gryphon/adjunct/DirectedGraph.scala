@@ -60,10 +60,27 @@ case class DirectedGraph[V, E](vertexMap: VertexMap[V])
    * @return true if the graph is cyclic, false otherwise.
    * @note Result: invariant.
    */
-  def isCyclic: Boolean = topologicalOrder.isEmpty
+  def isCyclic: Boolean = topologicalOrder.isLeft
 
   /**
-   * A topological order of this graph, or `None` if it is cyclic. Computed once per instance.
+   * The cycle that makes this graph cyclic, or `None` if it is acyclic.
+   *
+   * This is S&W's `DirectedCycle`, and `docs/textbook-coverage.md` recorded its absence: until
+   * 1.16.0 `isCyclic` could say '''whether''' but not '''which'''. See #193.
+   *
+   * Free: it reads the memoized `topologicalOrder`, which `isCyclic` has usually computed
+   * already. Unlike the order itself, the cycle does not vary with any seed — it comes from
+   * `TopologicalSort.findCycle`, which takes no generator — so nothing is lost by memoizing it
+   * here, which is not true of the order (see below).
+   *
+   * @return `Some(Cycle[V])` naming a cycle, or `None` if this graph is a DAG.
+   * @note Result: invariant.
+   */
+  lazy val cycle: Option[Cycle[V]] = topologicalOrder.left.toOption
+
+  /**
+   * A topological order of this graph, or `Left(cycle)` if it is cyclic. Computed once per
+   * instance.
    *
    * Cached because it was being computed twice on the ordinary path (#118): `isCyclic` is
    * `topologicalOrder.isEmpty`, and the façade's own scaladoc tells a Java caller to check
@@ -95,7 +112,7 @@ case class DirectedGraph[V, E](vertexMap: VertexMap[V])
    * afresh to honour a seed would have cost every caller the saving #118 bought, to serve the
    * few who want reproducibility. See #158 for what a better answer would look like.
    */
-  lazy val topologicalOrder: Option[Seq[V]] = TopologicalSort.sort(this)
+  lazy val topologicalOrder: Either[Cycle[V], Seq[V]] = TopologicalSort.sort(this)
 
   // There is no isConnected or isBipartite here, and that is the point: both used to be declared
   // on the Graph trait and implemented here as `throw UnsupportedOperationException`. Connectivity
@@ -105,7 +122,7 @@ case class DirectedGraph[V, E](vertexMap: VertexMap[V])
 
   /**
    * Computes shortest paths from `start` using Bellman-Ford-Moore.
-   * Returns None if a negative cycle is reachable from start.
+   * Returns `Left(cycle)` naming a negative cycle reachable from start, if there is one.
    *
    * The distances do not depend on `random`; which of several equal-cost predecessors is
    * recorded does. See `ShortestPaths.bellmanFord`, and #154 — until 1.14.0 this method had no
@@ -113,7 +130,7 @@ case class DirectedGraph[V, E](vertexMap: VertexMap[V])
    * reached from here.
    * @note Result: varies with adjacency order; pin a seed with `given Random` to fix it.
    */
-  def shortestPaths(start: V)(using mo: Monoid[E], or: Ordering[E], random: Random = Random()): Option[VertexTraversalResult[V, DirectedEdge[V, E]]] =
+  def shortestPaths(start: V)(using mo: Monoid[E], or: Ordering[E], random: Random = Random()): Either[Cycle[V], VertexTraversalResult[V, DirectedEdge[V, E]]] =
     ShortestPaths.bellmanFord(this, start)
 
   /** A directed graph admits directed edges only. */

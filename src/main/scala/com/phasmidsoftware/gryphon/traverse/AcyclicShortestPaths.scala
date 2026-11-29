@@ -25,7 +25,7 @@ import scala.util.Random
  * `Numeric`, consistent with `RelaxableVertex` and `WeightedUnionFind`.
  *
  * NOTE: the graph must be a DAG. If it contains a cycle, `TopologicalSort.sort`
- * returns `None` and this method throws `IllegalArgumentException`.
+ * returns `Left(cycle)` and this method throws `IllegalArgumentException`, naming the cycle.
  *
  * NOTE on reproducibility, because this object is the exception in the library. Every other
  * traversal here takes a `using Random` and a pinned seed settles its result (#67). These
@@ -120,7 +120,7 @@ private[traverse] object AcyclicShortestPaths:
    *
    * {{{
    * given Random = Random(42)
-   * val order = TopologicalSort.sort(dag).get      // seeded, and reproducible (see #188, #193)
+   * val order = TopologicalSort.sort(dag).toOption.get   // seeded, and reproducible (#193)
    * AcyclicShortestPaths.shortestPaths(dag, 0, order)
    * }}}
    *
@@ -230,8 +230,12 @@ private[traverse] object AcyclicShortestPaths:
    * @throws IllegalArgumentException if the graph contains a cycle.
    */
   private def cachedOrder[V, E](graph: DirectedGraph[V, E]): Seq[V] =
-    graph.topologicalOrder
-            .getOrElse(throw IllegalArgumentException("AcyclicShortestPaths: graph contains a cycle"))
+    // The message names the cycle since 1.16.0. This is #193's payoff in miniature: the old
+    // `getOrElse` compiled unchanged against the Either, and would have gone on reporting "graph
+    // contains a cycle" to someone who already knew that and wanted to know which one.
+    graph.topologicalOrder match
+      case Right(order) => order
+      case Left(cycle) => throw IllegalArgumentException(s"AcyclicShortestPaths: graph contains a cycle: $cycle")
 
   /**
    * Checks that `order` really is a topological order of `graph`, and returns it.

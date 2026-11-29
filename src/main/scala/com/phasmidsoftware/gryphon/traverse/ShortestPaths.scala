@@ -2,6 +2,7 @@ package com.phasmidsoftware.gryphon.traverse
 
 import cats.kernel.Monoid
 import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedEdge, DirectedGraph}
+import com.phasmidsoftware.gryphon.core.Cycle
 import scala.util.Random
 
 /**
@@ -110,18 +111,23 @@ object ShortestPaths:
    *
    * Unlike `dijkstra` it admits negative weights; unlike `acyclic` it admits cycles. It cannot
    * give an answer when a negative cycle is reachable from `start` — every circuit of such a
-   * cycle is cheaper than the last — and reports that by returning `None`.
+   * cycle is cheaper than the last — and reports that by returning `Left(cycle)`, naming the
+   * cycle responsible.
+   *
+   * Until 1.16.0 that was `None`, which said that no answer existed without saying why. See
+   * #193, and `TopologicalSort.sort`, which changed in the same release for the same reason.
    *
    * @param graph the weighted directed graph; may contain cycles and negative weights.
    * @param start the source vertex.
    * @param random settles which of several equal-cost predecessors is recorded.
    * @tparam V the vertex type.
    * @tparam E the edge-weight type; must have `Monoid` and `Ordering`.
-   * @return the shortest-path tree, or `None` if a negative cycle is reachable from `start`.
+   * @return the shortest-path tree, or `Left(Cycle[V])` naming a negative cycle reachable
+   *         from `start`.
    * @note Result: varies with adjacency order; pin a seed with `given Random` to fix it.
    *       The distances do not vary; which of several equal-cost predecessors is recorded does.
    */
-  def bellmanFord[V, E: {Monoid, Ordering}](graph: DirectedGraph[V, E], start: V)(using random: Random = Random()): Option[VertexTraversalResult[V, DirectedEdge[V, E]]] =
+  def bellmanFord[V, E: {Monoid, Ordering}](graph: DirectedGraph[V, E], start: V)(using random: Random = Random()): Either[Cycle[V], VertexTraversalResult[V, DirectedEdge[V, E]]] =
     BellmanFord.shortestPaths(graph, start)
 
   /**
@@ -152,13 +158,23 @@ object ShortestPaths:
    *
    * {{{
    * given Random = Random(42)
-   * ShortestPaths.acyclic(dag, 0, TopologicalSort.sort(dag).get)
+   * TopologicalSort.sort(dag) match
+   *   case Right(order) => ShortestPaths.acyclic(dag, 0, order)
+   *   case Left(cycle)  => sys.error(s"not a DAG: \$cycle")
    * }}}
    *
-   * The `.get` is known to be a wart, and is deliberately still here: #188 proposed a throwing
-   * variant of `sort`, and #193 proposes making `sort` return a `Try` instead — which would make
-   * that variant redundant, since `Try.get` rethrows with a message. #188 is held until #193 is
-   * decided, rather than adding a public method and deleting it one release later.
+   * ==#188 is not settled by this, contrary to what #193 said==
+   *
+   * Until 1.16.0 this example read `TopologicalSort.sort(dag).get`, and that `.get` was recorded
+   * here as a wart awaiting #193. The argument was that a `Try` would make #188's throwing
+   * variant redundant, since `Try.get` rethrows the carried exception rather than an empty
+   * `NoSuchElementException`.
+   *
+   * That argument does not survive the decision actually taken. `Either` has no `get`, so a
+   * caller who knows their graph is a DAG now writes a match or a `getOrElse(throw ...)` where
+   * they used to write `.get`. Ergonomically that is slightly '''worse''' than the wart it
+   * replaces; it is better only in that the failure now names the cycle. So #188 stays open on
+   * its own merits rather than being closed as redundant.
    *
    * The order is what decides which of several equal-cost predecessors is recorded, so the order
    * is the parameter. A `(using Random)` would not have reached it -- see

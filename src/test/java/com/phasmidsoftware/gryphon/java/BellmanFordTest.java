@@ -6,6 +6,7 @@ package com.phasmidsoftware.gryphon.java;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -110,5 +111,47 @@ public class BellmanFordTest {
             assertEquals(spt1.get(v).from(), spt3.get(v).from(), "from mismatch at " + v);
             assertEquals(spt1.get(v).attribute(), spt3.get(v).attribute(), "weight mismatch at " + v);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // findNegativeCycle — issue #193
+    // -------------------------------------------------------------------------
+    // bellmanFord keeps returning Optional.empty() for a reachable negative cycle, as the test
+    // above asserts. This is how a Java caller finds out which cycle it was.
+
+    @Test
+    void findNegativeCycle_names_the_cycle_that_makes_bellmanFord_empty() {
+        WeightedGraph<Integer, Double> g = WeightedGraph.directedWeighted();
+        g.addEdge(new WeightedEdge<>(0, 1, 1.0));
+        g.addEdge(new WeightedEdge<>(1, 2, -1.0));
+        g.addEdge(new WeightedEdge<>(2, 1, -1.0));   // cycle 1 -> 2 -> 1, summing to -2.0
+
+        assertEquals(Optional.empty(), ShortestPaths.bellmanFord(g, 0));
+
+        List<Integer> cycle = ShortestPaths.findNegativeCycle(g, 0).orElseThrow();
+        // Vertex 0 feeds the cycle but is not on it.
+        assertEquals(List.of(1, 2), cycle.stream().sorted().toList());
+    }
+
+    @Test
+    void findNegativeCycle_is_empty_when_there_is_none() {
+        assertEquals(Optional.empty(), ShortestPaths.findNegativeCycle(buildDijkstraGraph(), 0));
+    }
+
+    @Test
+    void findNegativeCycle_is_empty_when_the_cycle_is_unreachable() {
+        WeightedGraph<Integer, Double> g = WeightedGraph.directedWeighted();
+        g.addEdge(new WeightedEdge<>(0, 3, 1.0));    // 0 reaches only 3
+        g.addEdge(new WeightedEdge<>(1, 2, -3.0));   // the cycle is in another component
+        g.addEdge(new WeightedEdge<>(2, 1, 1.0));
+
+        assertEquals(Optional.empty(), ShortestPaths.findNegativeCycle(g, 0));
+    }
+
+    @Test
+    void findNegativeCycle_undirected_throws() {
+        WeightedGraph<Integer, Double> g = WeightedGraph.undirectedWeighted();
+        g.addEdge(new WeightedEdge<>(0, 1, 1.0));
+        assertThrows(IllegalStateException.class, () -> ShortestPaths.findNegativeCycle(g, 0));
     }
 }

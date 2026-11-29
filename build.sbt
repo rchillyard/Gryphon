@@ -105,8 +105,9 @@ lazy val root = (project in file("."))
         // Scaladoc is published to https://rchillyard.github.io/Gryphon/latest/api/ by `sbt ghpagesPushSite`
         .enablePlugins(GhpagesPlugin, SiteScaladocPlugin)
         .settings(git.remoteRepo := "git@github.com:rchillyard/Gryphon.git")
-        .configs(Scale)
+        .configs(Scale, Bench)
         .settings(scaleSettings)
+        .settings(benchSettings)
 
 // ============================================================================
 // THE SCALE CONFIGURATION: `sbt Scale/test`
@@ -142,6 +143,45 @@ lazy val scaleSettings: Seq[Setting[?]] =
     // heap of whatever else sbt is doing.
     Scale / fork := true,
     Scale / javaOptions ++= Seq("-Xmx2g")
+  )
+
+// ============================================================================
+// THE BENCH CONFIGURATION: `sbt Bench/test`
+// ============================================================================
+// Measurements. Not tests: a benchmark asserts almost nothing, takes as long as it takes, and
+// exists so that a performance claim can be re-run rather than believed. See #194.
+//
+// It is here because #192 -- hoisting the union-find roots out of Boruvka's per-round scan --
+// was justified by a measurement written in a throwaway clone and deleted afterwards. The
+// release note records the conclusion and nothing records the experiment, so the numbers cannot
+// be reproduced from this repository. The same is true of the #75 baseline.
+//
+// WHY NOT `Scale`. That config asserts correctness at 1000 vertices and runs on every CI build.
+// These two things want opposite treatment: Scale must run in CI and must pass; Bench must NOT
+// run in CI, because a timing taken in a shared container measures the container.
+//
+// COMPILED IN CI, NEVER RUN IN CI. `.circleci/config.yml` adds Bench/compile to its Compile step
+// and adds no test step. That matters: src/it/resources/scale/README.md declines to put its
+// fixture generator in the build on the grounds that "a build task that nothing invokes is a
+// liability", and the answer here is that the compiler invokes this on every build even though
+// the benchmarks themselves are run by hand. Code behind -Werror that nothing compiles rots.
+//
+// Same shape as Scale: a custom configuration (sbt's IntegrationTest is deprecated in 1.9 and
+// gone in 2), extending Test so scalatest and friends are inherited rather than redeclared, and
+// with the source directories pointed at src/bench explicitly -- Defaults.testSettings does not
+// find them on its own.
+lazy val Bench = config("bench") extend Test
+
+lazy val benchSettings: Seq[Setting[?]] =
+  inConfig(Bench)(Defaults.testSettings) ++ Seq(
+    Bench / scalaSource := baseDirectory.value / "src" / "bench" / "scala",
+    Bench / resourceDirectory := baseDirectory.value / "src" / "bench" / "resources",
+    // Benchmarks competing for cores measure the contention, not the algorithm.
+    Bench / parallelExecution := false,
+    // A forked JVM, so a benchmark's allocation cannot disturb -- or be disturbed by -- whatever
+    // else sbt has on the heap. More headroom than Scale: these graphs are deliberately larger.
+    Bench / fork := true,
+    Bench / javaOptions ++= Seq("-Xmx4g")
   )
 
 // ============================================================================

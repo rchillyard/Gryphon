@@ -34,9 +34,12 @@ jobs:
             # fallback to using the latest cache if no exact match is found
             - v2-dependencies-
 
+      # Bench/compile, but deliberately no Bench/test step: the benchmarks are compiled here so
+      # that -Werror keeps them honest and they cannot rot, and run by hand, because a timing
+      # taken in a shared CircleCI container measures the container. See #194.
       - run:
           name: Compile
-          command: cat /dev/null | sbt Test/compile Scale/compile
+          command: cat /dev/null | sbt Test/compile Scale/compile Bench/compile
 
       - save_cache:
           paths:

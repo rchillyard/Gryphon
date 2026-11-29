@@ -1,0 +1,65 @@
+# Benchmarks
+
+Measurements, run by hand: `sbt Bench/test`.
+
+See issue #194. This configuration exists because #192 — hoisting the union-find roots out of
+Borůvka's per-round scan — was justified by a measurement written in a throwaway clone and deleted
+afterwards. The release note records the conclusion; nothing recorded the experiment, so the
+numbers could not be reproduced from this repository. The same was true of the #75 baseline.
+
+## What belongs here, and what belongs in `Scale`
+
+|  | `src/it` (`sbt Scale/test`) | `src/bench` (`sbt Bench/test`) |
+|---|---|---|
+| asks | is it still correct at 1000 vertices? | how long does it take, and why? |
+| asserts | yes, strictly | almost nothing |
+| runs in CI | every build | never |
+| graphs | four fixed `.graph` fixtures | generated, any size |
+
+A benchmark must **not** run in CI: a timing taken in a shared CircleCI container measures the
+container. But it is **compiled** in CI — `.circleci/config.yml` adds `Bench/compile` to its
+Compile step — because code behind `-Werror` that nothing compiles rots. That is the answer to the
+objection recorded in `src/it/resources/scale/README.md`, that a build task nothing invokes is a
+liability: the compiler invokes this on every build even though the benchmarks are run by hand.
+
+If a measurement turns into a *guarantee* — something that must keep holding — it does not belong
+here. Give it an assertion and move it to `src/test` or `src/it`.
+
+## `RandomGraph`
+
+An Erdős–Rényi generator, `G(n, p)`, parameterised either way round:
+
+```scala
+RandomGraph.undirected(1000, MeanDegree(14), Random(42))
+RandomGraph.directed  (1000, Probability(0.01), Random(42))
+RandomGraph.dag       (1000, MeanDegree(14), Random(42))
+```
+
+Three things about it are deliberate and easy to get wrong:
+
+**It does not guarantee a connected graph.** This is not the generator behind the `Scale`
+fixtures. That one — a Python script in `src/it/resources/scale/README.md` — builds a spanning
+tree or spanning path first and *then* adds random edges, so connectivity and acyclicity hold by
+construction. It exists that way so a test asserting `isConnected` checks the library rather than
+the generator's luck. Both generators should stay; they answer different questions. Use this one
+to see how an algorithm scales, not to mint a fixture some test then assumes is connected.
+
+**`MeanDegree` means out-degree for `directed`, and total degree for `undirected` and `dag`.**
+A digraph has `n(n-1)` candidate edges where the other two have `n(n-1)/2`, so the same `d` gives
+twice the total degree. The enum exists partly to put that conversion in one place.
+
+**Isolated vertices are dropped, so `order` can be less than `n`.** A graph is assembled from
+triplets and a vertex that drew no edge appears in none of them; `Graph.addVertex` returns
+`Graph[V]` rather than the subtype, so they cannot be put back without a cast. The expected
+shortfall is `n·exp(-d)`: negligible at mean degree 10 (0.05 vertices at n = 1000), emphatically
+not at mean degree 2 (135). A benchmark whose `n` must be exact should read `order` and report it.
+
+Edge selection is Batagelj–Brandes, which draws a geometric skip between present edges and so
+costs `O(n + m)` rather than testing all `O(n²)` candidate pairs. That is what makes `n` in the
+tens of thousands usable. `RandomGraphSpec` checks the resulting edge count against its
+expectation over twenty seeds, because an off-by-one in the skip walk would still produce a
+plausible-looking graph.
+
+`Random` is an explicit parameter with **no default**, deliberately: #131 was exactly a
+`using random: Random = Random()` falling silently to its default where the caller believed they
+had pinned a seed.

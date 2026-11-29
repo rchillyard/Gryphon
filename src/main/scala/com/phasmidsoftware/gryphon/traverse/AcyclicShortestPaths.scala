@@ -120,9 +120,13 @@ private[traverse] object AcyclicShortestPaths:
    *
    * {{{
    * given Random = Random(42)
-   * val order = TopologicalSort.sort(dag).toOption.get   // seeded, and reproducible (#193)
+   * val order = TopologicalSort.sort(dag).fold(cycle => sys.error(s"not a DAG: \$cycle"), identity)
    * AcyclicShortestPaths.shortestPaths(dag, 0, order)
    * }}}
+   *
+   * A caller outside the library should reach for `ShortestPaths.acyclic`, whose overload takes
+   * the `Either` itself and needs no unwrapping at all (#188). This object takes the order
+   * already unwrapped, since it is the implementation rather than the entry point.
    *
    * '''The order is one of two mechanisms, and both are now parameters.''' This overload fixes
    * the order of VERTICES. The order of EDGES within a vertex is settled by the `Random`, which

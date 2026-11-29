@@ -18,7 +18,7 @@ import scala.util.Random
  *    a DAG. The fastest when it applies.
  *  - `dijkstra` settles vertices by priority. Requires non-negative weights.
  *  - `bellmanFord` relaxes over a work queue. Allows negative weights and detects a negative
- *    cycle, returning `None`. The most general and the slowest.
+ *    cycle, returning `Left(Cycle[V])` naming it. The most general and the slowest.
  *
  * `aStar` is the odd one out, and is chosen on a different question. The three above are
  * single-source: they answer "how far is everything from `start`". A* answers "how do I get from
@@ -158,23 +158,12 @@ object ShortestPaths:
    *
    * {{{
    * given Random = Random(42)
-   * TopologicalSort.sort(dag) match
-   *   case Right(order) => ShortestPaths.acyclic(dag, 0, order)
-   *   case Left(cycle)  => sys.error(s"not a DAG: \$cycle")
+   * ShortestPaths.acyclic(dag, 0, orderYouAlreadyHold)
    * }}}
    *
-   * ==#188 is not settled by this, contrary to what #193 said==
-   *
-   * Until 1.16.0 this example read `TopologicalSort.sort(dag).get`, and that `.get` was recorded
-   * here as a wart awaiting #193. The argument was that a `Try` would make #188's throwing
-   * variant redundant, since `Try.get` rethrows the carried exception rather than an empty
-   * `NoSuchElementException`.
-   *
-   * That argument does not survive the decision actually taken. `Either` has no `get`, so a
-   * caller who knows their graph is a DAG now writes a match or a `getOrElse(throw ...)` where
-   * they used to write `.get`. Ergonomically that is slightly '''worse''' than the wart it
-   * replaces; it is better only in that the failure now names the cycle. So #188 stays open on
-   * its own merits rather than being closed as redundant.
+   * This overload is for a caller holding an order already -- one read from a file, or produced
+   * by something other than `TopologicalSort.sort`. If it is coming from `sort`, pass that
+   * result straight to the `Either` overload below rather than unwrapping it here (#188).
    *
    * The order is what decides which of several equal-cost predecessors is recorded, so the order
    * is the parameter. A `(using Random)` would not have reached it -- see
@@ -192,6 +181,42 @@ object ShortestPaths:
    */
   def acyclic[V, E: {Monoid, Ordering}](graph: DirectedGraph[V, E], start: V, order: Seq[V])(using random: Random): VertexTraversalResult[V, DirectedEdge[V, E]] =
     AcyclicShortestPaths.shortestPaths(graph, start, order)(using summon[Monoid[E]], summon[Ordering[E]], random)
+
+  /**
+   * Runs the acyclic shortest-paths algorithm on the result of `TopologicalSort.sort`.
+   *
+   * {{{
+   * given Random = Random(42)
+   * ShortestPaths.acyclic(dag, 0, TopologicalSort.sort(dag))
+   * }}}
+   *
+   * ==Why this overload exists (#188)==
+   *
+   * Until 1.16.0 this call read `ShortestPaths.acyclic(dag, 0, TopologicalSort.sort(dag).get)`,
+   * and that `.get` was the whole of #188: conspicuous on an API whose point is doing the
+   * careful thing, and throwing an empty `NoSuchElementException` on precisely the graph whose
+   * failure the caller most wants explained.
+   *
+   * #188 recorded that the parameter should '''not''' become an `Option[Seq[V]]`, because `None`
+   * would need a meaning of its own and the only one available -- "use the graph's cached
+   * order" -- turns a cycle into a silent fallback that throws elsewhere under a different
+   * message. That objection is sound, and it is an objection to `Option`, not to passing the
+   * result through. `Left(cycle)` cannot be read as a default: it carries the reason. So the
+   * result goes straight in, with no `get`, no `toOption` -- which would discard the cycle
+   * #193 exists to supply -- and no throwing variant of `sort`.
+   *
+   * @param graph the directed acyclic graph.
+   * @param start the source vertex.
+   * @param order `TopologicalSort.sort(graph)`, or any `Either` of that shape.
+   * @tparam V the vertex type.
+   * @tparam E the edge-weight type; must have `Monoid` and `Ordering`.
+   * @return the shortest-path tree; the start vertex is absent.
+   * @throws IllegalArgumentException if `order` is a `Left`, naming the cycle it carries; or if
+   *         it is a `Right` that is not a topological order of `graph`.
+   * @note Result: a function of `graph`, `start` and `order` -- fully reproducible.
+   */
+  def acyclic[V, E: {Monoid, Ordering}](graph: DirectedGraph[V, E], start: V, order: Either[Cycle[V], Seq[V]])(using random: Random): VertexTraversalResult[V, DirectedEdge[V, E]] =
+    acyclic(graph, start, requireOrder(order, "acyclic"))
 
   /**
    * Runs the acyclic LONGEST-paths algorithm, which is `acyclic` with the ordering reversed.
@@ -230,6 +255,42 @@ object ShortestPaths:
    */
   def longestAcyclic[V, E: {Monoid, Ordering}](graph: DirectedGraph[V, E], start: V, order: Seq[V])(using random: Random): VertexTraversalResult[V, DirectedEdge[V, E]] =
     AcyclicShortestPaths.longestPaths(graph, start, order)(using summon[Monoid[E]], summon[Ordering[E]], random)
+
+  /**
+   * Runs the acyclic LONGEST-paths algorithm on the result of `TopologicalSort.sort`.
+   *
+   * The `Either`-taking form, exactly as for `acyclic` above; see there for why it exists (#188).
+   *
+   * @param graph the directed acyclic graph.
+   * @param start the source vertex.
+   * @param order `TopologicalSort.sort(graph)`, or any `Either` of that shape.
+   * @tparam V the vertex type.
+   * @tparam E the edge-weight type; must have `Monoid` and `Ordering`.
+   * @return the longest-path tree; the start vertex is absent.
+   * @throws IllegalArgumentException if `order` is a `Left`, naming the cycle it carries; or if
+   *         it is a `Right` that is not a topological order of `graph`.
+   * @note Result: a function of `graph`, `start` and `order` -- fully reproducible.
+   */
+  def longestAcyclic[V, E: {Monoid, Ordering}](graph: DirectedGraph[V, E], start: V, order: Either[Cycle[V], Seq[V]])(using random: Random): VertexTraversalResult[V, DirectedEdge[V, E]] =
+    longestAcyclic(graph, start, requireOrder(order, "longestAcyclic"))
+
+  /**
+   * Unwraps a `TopologicalSort.sort` result for the `Either`-taking overloads above.
+   *
+   * The `Left` is turned into the same `IllegalArgumentException` the two-argument `acyclic`
+   * throws on a cyclic graph, so the three forms agree on how a cycle is reported -- and this
+   * one names it.
+   *
+   * @param order  the result to unwrap.
+   * @param method the calling method, for the message.
+   * @tparam V the vertex type.
+   * @return the order, if there is one.
+   * @throws IllegalArgumentException if `order` is a `Left`.
+   */
+  private def requireOrder[V](order: Either[Cycle[V], Seq[V]], method: String): Seq[V] =
+    order.fold(
+      cycle => throw IllegalArgumentException(s"ShortestPaths.$method: graph contains a cycle: $cycle"),
+      identity)
 
 // undiscoveredEdges and undiscoveredVertices were here, duplicating the methods of the same
 // names on Graph with the receiver moved into a parameter. Nothing called them: not src/main,

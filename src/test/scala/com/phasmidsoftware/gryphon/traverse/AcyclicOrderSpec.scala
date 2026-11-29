@@ -153,6 +153,91 @@ class AcyclicOrderSpec extends AnyFlatSpec with Matchers:
   }
 
   // ---------------------------------------------------------------------------
+  // The Either-taking overload — issue #188
+  // ---------------------------------------------------------------------------
+
+  /**
+   * A directed triangle: `TopologicalSort.sort` returns a `Left` for this, and nothing else here
+   * does.
+   */
+  private def triangle: DirectedGraph[Int, Double] = directed(Seq(
+    Triplet(0, 1, Some(1.0), Directed),
+    Triplet(1, 2, Some(1.0), Directed),
+    Triplet(2, 0, Some(1.0), Directed)))
+
+  behavior of "ShortestPaths.acyclic taking the sort result directly"
+
+  // The point of the overload: the call that used to need `.get` now needs nothing. If this
+  // compiles at all, #188's wart is gone -- but assert the answer too, or an overload that
+  // quietly did something else would pass.
+  // ONE call to sort, reused. Two calls would not do: the generator in scope is mutable, so a
+  // second call draws different numbers and can return a different -- equally valid -- order,
+  // which on the diamond means a different recorded predecessor for 3. That is the first
+  // assertion in this file, and it bites here.
+  it should "agree with the order-taking form on a DAG" in {
+    val g = diamond
+    val sorted = TopologicalSort.sort(g)
+    val order = sorted.getOrElse(fail("diamond is a DAG"))
+    ShortestPaths.acyclic[Int, Double](g, 0, sorted).map shouldBe
+            ShortestPaths.acyclic[Int, Double](g, 0, order).map
+  }
+
+  // The reason `.toOption` was the wrong conversion: it discards the cycle, leaving the caller
+  // with an empty NoSuchElementException on the one graph whose failure most needs explaining.
+  // Here the cycle reaches the message.
+  it should "throw naming the cycle when the sort found one" in {
+    val g = triangle
+    val cycle = TopologicalSort.findCycle(g).getOrElse(fail("the triangle is cyclic"))
+
+    val thrown = the[IllegalArgumentException] thrownBy
+            ShortestPaths.acyclic[Int, Double](g, 0, TopologicalSort.sort(g))
+    thrown.getMessage should include("contains a cycle")
+    cycle.vertices.foreach(v => thrown.getMessage should include(v.toString))
+  }
+
+  // The same IllegalArgumentException the two-argument form throws, so a caller catching one
+  // catches both -- it is the message that improves, not the type.
+  it should "throw the same exception type as the two-argument form" in {
+    val g = triangle
+    val fromCached = the[IllegalArgumentException] thrownBy ShortestPaths.acyclic[Int, Double](g, 0)
+    val fromEither = the[IllegalArgumentException] thrownBy
+            ShortestPaths.acyclic[Int, Double](g, 0, TopologicalSort.sort(g))
+    fromCached.getMessage should include("contains a cycle")
+    fromEither.getMessage should include("contains a cycle")
+  }
+
+  // A Right built by hand, rather than by sort, is honoured: the overload unwraps, it does not
+  // re-derive.
+  it should "accept a Right the caller built itself" in {
+    val g = diamond
+    ShortestPaths.acyclic[Int, Double](g, 0, Right(Seq(0, 1, 2, 3))).map shouldBe
+            ShortestPaths.acyclic[Int, Double](g, 0, Seq(0, 1, 2, 3)).map
+  }
+
+  // ... and a Right that is not topological is still rejected by the existing check, which the
+  // overload delegates to rather than duplicating.
+  it should "still reject a Right that is not a topological order" in {
+    val thrown = the[IllegalArgumentException] thrownBy
+            ShortestPaths.acyclic[Int, Double](diamond, 0, Right(Seq(3, 1, 2, 0)))
+    thrown.getMessage should include("not topological")
+  }
+
+  it should "work for longestAcyclic too" in {
+    val g = diamond
+    val sorted = TopologicalSort.sort(g)
+    val order = sorted.getOrElse(fail("diamond is a DAG"))
+    ShortestPaths.longestAcyclic[Int, Double](g, 0, sorted).map shouldBe
+            ShortestPaths.longestAcyclic[Int, Double](g, 0, order).map
+  }
+
+  it should "name the cycle from longestAcyclic as well" in {
+    val thrown = the[IllegalArgumentException] thrownBy
+            ShortestPaths.longestAcyclic[Int, Double](triangle, 0, TopologicalSort.sort(triangle))
+    thrown.getMessage should include("longestAcyclic")
+    thrown.getMessage should include("contains a cycle")
+  }
+
+  // ---------------------------------------------------------------------------
   // The OTHER order, which #158 missed and #184 corrects
   // ---------------------------------------------------------------------------
 

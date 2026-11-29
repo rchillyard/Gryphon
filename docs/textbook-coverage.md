@@ -64,7 +64,7 @@ Legend: **Y** implemented · **P** partial, see the note · **N** not implemente
 | `Digraph` | `DirectedGraph` | Y |
 | `Digraph.reverse` | `DirectedGraph.reverse` | Y |
 | `DirectedDFS` (multi-source reachability) | `dfs` from one source | P — note 4 |
-| `DirectedCycle` | `DirectedGraph.isCyclic` | Y — note 5 |
+| `DirectedCycle` | `TopologicalSort.findCycle`, `DirectedGraph.cycle` | Y — note 5 |
 | `DepthFirstOrder` | `DfsOrder` (Visitor), `Kosaraju` uses it | Y |
 | `Topological` | `TopologicalSort.sort` | Y |
 | `KosarajuSCC` | `Kosaraju.stronglyConnectedComponents` | Y |
@@ -72,9 +72,14 @@ Legend: **Y** implemented · **P** partial, see the note · **N** not implemente
 
 4. Single-source reachability is there; the book's constructor taking an `Iterable<Integer>` of
    sources is not. It is a fold of the single-source case over the set, sharing one visited set.
-5. `isCyclic` is `TopologicalSort.sort(this).isEmpty` — correct, since a digraph has a
-   topological order exactly when it is acyclic, but it reports *whether*, not *which*. The book's
-   `DirectedCycle` exposes the cycle. Same shape as the Bellman–Ford gap below.
+5. **Closed in 1.16.0 by [#193](https://github.com/rchillyard/Gryphon/issues/193).** This note
+   used to read: "`isCyclic` is `TopologicalSort.sort(this).isEmpty` — correct, since a digraph
+   has a topological order exactly when it is acyclic, but it reports *whether*, not *which*.
+   The book's `DirectedCycle` exposes the cycle." That gap, and the Bellman–Ford one at note 10,
+   were the argument for the change: `sort` now returns `Either[Cycle[V], Seq[V]]`, and the
+   cycle is reached directly through `TopologicalSort.findCycle` or `DirectedGraph.cycle`.
+   `isCyclic` is unchanged in meaning, now `topologicalOrder.isLeft`. The reported cycle takes no
+   generator, so unlike the order itself it is stable for a given graph.
 6. `TransitiveClosure` in the book is DFS from every vertex, and is presented with the warning
    that it costs *V*(*V*+*E*) space and is impractical at scale. Not implemented, and not
    obviously worth it.
@@ -103,9 +108,9 @@ Legend: **Y** implemented · **P** partial, see the note · **N** not implemente
 | `AcyclicLP` (longest path) | — | N — note 9 |
 | `CPM` (critical path method) | — | N — note 9 |
 | `BellmanFordSP` | `BellmanFord.shortestPaths` | Y |
-| — negative cycle **detection** | returns `None` | Y |
-| — negative cycle **reporting** | — | N — note 10 |
-| `EdgeWeightedDirectedCycle` | `DirectedGraph.isCyclic` | P — note 5 |
+| — negative cycle **detection** | returns `Left(cycle)` | Y |
+| — negative cycle **reporting** | the `Left` carries the cycle | Y — note 10 |
+| `EdgeWeightedDirectedCycle` | `DirectedGraph.cycle` | Y — note 5 |
 
 8. All-pairs is *V* runs of Dijkstra in the book — a client over the single-source algorithm
    Gryphon has, not a new algorithm. See the CLRS section, which treats all-pairs as a subject in
@@ -118,11 +123,18 @@ Legend: **Y** implemented · **P** partial, see the note · **N** not implemente
    accumulate, `Ordering` only to decide whether a candidate beats the incumbent — so longest
    path is the same body with `Ordering[E].reverse`. See
    [#114](https://github.com/rchillyard/Gryphon/issues/114). CPM is then a client of it.
-10. **Confirmed by reading the code.** `BellmanFord.shortestPaths` returns
-    `Option[VertexTraversalResult[…]]`, and `None` means a negative cycle reachable from the
-    source was proved — by a vertex being enqueued a `vertexCount`-th time. The cycle itself is
-    not returned, so a caller learns that their problem is ill-posed but not where. This is the
-    specific question #72 asked, and the answer is: detection yes, reporting no.
+10. **Closed in 1.16.0 by [#193](https://github.com/rchillyard/Gryphon/issues/193).** This note
+    used to end "detection yes, reporting no": `shortestPaths` returned
+    `Option[VertexTraversalResult[…]]`, and `None` meant a negative cycle reachable from the
+    source had been proved — by a vertex being enqueued a `vertexCount`-th time — without saying
+    where. It now returns `Either[Cycle[V], …]` and the `Left` names the cycle, which is what
+    [#72](https://github.com/rchillyard/Gryphon/issues/72) asked for.
+
+    The cycle is traced out of the `pred` map at the moment detection fires, by following it to
+    the first vertex it meets twice. Note that the textbook move — stepping back `vertexCount`
+    times and declaring the landing point to be on the cycle — is **not** safe in this
+    implementation: `pred` is rewritten as relaxation proceeds, so the chain in hand at detection
+    time is not the historical walk the counting argument is about.
 
 ---
 
@@ -309,8 +321,8 @@ What is genuinely missing, in rough order of how self-contained each is:
 | ~~A test for the minimum spanning forest~~ | — | done: #117 found a hang in Borůvka; note 25 |
 | Deciding an Euler path exists | small | the degree condition is computable today |
 | Constructing an Euler path (Hierholzer) | medium | note 21 |
-| Report the negative cycle, not just detect it | medium | the specific #72 question |
-| Report *which* cycle, for `isCyclic` | medium | same shape |
+| ~~Report the negative cycle, not just detect it~~ | — | done: #193 in 1.16.0; note 10 |
+| ~~Report *which* cycle, for `isCyclic`~~ | — | done: #193 in 1.16.0; note 5 |
 | Articulation points, bridges, biconnectedness | medium | wants discovery times and low-links |
 | Lowest common ancestor | medium | first decide what it is *on*; note 18 |
 | A Fibonacci heap for Prim | medium | **belongs in Visitor**, not here; note 23 |

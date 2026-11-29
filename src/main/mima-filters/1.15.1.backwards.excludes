@@ -1,0 +1,22 @@
+# Deliberate binary breaks in 1.16.0, against the 1.15.1 baseline. See issue #193.
+#
+# Five methods changed their result type from Option to Either so that a caller who cannot be
+# given an answer is told WHICH cycle prevented it, rather than merely that there was one.
+# docs/textbook-coverage.md had recorded the same gap twice -- isCyclic reports whether, not
+# which, where S&W's DirectedCycle exposes the cycle, and bellmanFord does the same for a
+# negative cycle. Option is structurally incapable of carrying it; a left-hand side is not.
+#
+# This is a source break as well as a binary one, and that is the point of the major bump:
+# under PVP the first two numbers are the major version, so 1.15.1 -> 1.16.0 is where it belongs.
+#
+# DELETE THIS FILE at 1.16.0's post-release, once previousRelease has reached 1.16.0. sbt-mima
+# reads every *.backwards.excludes in this directory unconditionally, whatever it is called, so
+# each line here is a permanent exemption for the symbol it names until the file goes. Moving
+# previousRelease on does NOT retire it. 1.15.0 shipped without that deletion being done and the
+# exemptions were still in force a release later -- which is exactly what #107 found.
+
+ProblemFilters.exclude[IncompatibleResultTypeProblem]("com.phasmidsoftware.gryphon.traverse.TopologicalSort.sort")
+ProblemFilters.exclude[IncompatibleResultTypeProblem]("com.phasmidsoftware.gryphon.traverse.TopologicalSort.traversal")
+ProblemFilters.exclude[IncompatibleResultTypeProblem]("com.phasmidsoftware.gryphon.traverse.ShortestPaths.bellmanFord")
+ProblemFilters.exclude[IncompatibleResultTypeProblem]("com.phasmidsoftware.gryphon.adjunct.DirectedGraph.topologicalOrder")
+ProblemFilters.exclude[IncompatibleResultTypeProblem]("com.phasmidsoftware.gryphon.adjunct.DirectedGraph.shortestPaths")

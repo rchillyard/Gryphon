@@ -83,25 +83,34 @@ class BellmanFordSpec extends AnyFlatSpec with should.Matchers:
   behavior of "BellmanFord — result structure"
 
 
-  it should "return Some for a graph with no negative cycle" in :
+  it should "return Right for a graph with no negative cycle" in :
     withNegativeGraph { graph =>
-      ShortestPaths.bellmanFord(graph, 0) shouldBe defined
+      ShortestPaths.bellmanFord(graph, 0).isRight shouldBe true
     }
 
-  it should "return None for a graph with a negative cycle" in :
+  it should "return Left, naming the negative cycle" in :
     withNegativeCycleGraph { graph =>
-      ShortestPaths.bellmanFord(graph, 0) shouldBe None
+      ShortestPaths.bellmanFord(graph, 0) match
+        case Left(cycle) =>
+          // The cycle is 1 -> 2 -> 1, summing to -2.0. Until 1.16.0 this returned None, which
+          // said no answer existed without saying why; #193 made it say which cycle. Where the
+          // trace enters the cycle depends on the relaxation order, so compare up to rotation.
+          cycle.sameCycleAs(Cycle(Seq(1, 2))) shouldBe true
+          cycle.length shouldBe 2
+          cycle.toString should (be("1 -> 2 -> 1") or be("2 -> 1 -> 2"))
+        case Right(result) =>
+          fail(s"expected a negative cycle, got $result")
     }
 
   it should "not include the source vertex in the result" in :
     withNegativeGraph { graph =>
-      val result = ShortestPaths.bellmanFord(graph, 0).get
+      val result = ShortestPaths.bellmanFord(graph, 0).getOrElse(fail("expected no negative cycle"))
       result.vertexTraverse(0) shouldBe None
     }
 
   it should "include all reachable non-source vertices" in :
     withNegativeGraph { graph =>
-      val result = ShortestPaths.bellmanFord(graph, 0).get
+      val result = ShortestPaths.bellmanFord(graph, 0).getOrElse(fail("expected no negative cycle"))
       result.map.keySet shouldBe Set(1, 2, 3)
     }
 
@@ -113,19 +122,19 @@ class BellmanFordSpec extends AnyFlatSpec with should.Matchers:
 
   it should "find shortest path to vertex 1 via edge weight 1.0" in :
     withNegativeGraph { graph =>
-      val result = ShortestPaths.bellmanFord(graph, 0).get
+      val result = ShortestPaths.bellmanFord(graph, 0).getOrElse(fail("expected no negative cycle"))
       result.vertexTraverse(1).map(_.attribute) shouldBe Some(1.0)
     }
 
   it should "find shortest path to vertex 2 via 0->1->2 (edge weight -2.0, not 0->2 weight 4.0)" in :
     withNegativeGraph { graph =>
-      val result = ShortestPaths.bellmanFord(graph, 0).get
+      val result = ShortestPaths.bellmanFord(graph, 0).getOrElse(fail("expected no negative cycle"))
       result.vertexTraverse(2).map(_.attribute) shouldBe Some(-2.0)
     }
 
   it should "find shortest path to vertex 3 via 0->1->2->3 (edge weight 1.0)" in :
     withNegativeGraph { graph =>
-      val result = ShortestPaths.bellmanFord(graph, 0).get
+      val result = ShortestPaths.bellmanFord(graph, 0).getOrElse(fail("expected no negative cycle"))
       result.vertexTraverse(3).map(_.attribute) shouldBe Some(1.0)
     }
 
@@ -137,7 +146,7 @@ class BellmanFordSpec extends AnyFlatSpec with should.Matchers:
 
   it should "give vertex 1 predecessor edge from 0" in :
     withNegativeGraph { graph =>
-      val result = ShortestPaths.bellmanFord(graph, 0).get
+      val result = ShortestPaths.bellmanFord(graph, 0).getOrElse(fail("expected no negative cycle"))
       result.vertexTraverse(1) match
         case Some(e: AttributedDirectedEdge[Double, Int] @unchecked) =>
           e.white shouldBe 0
@@ -148,7 +157,7 @@ class BellmanFordSpec extends AnyFlatSpec with should.Matchers:
 
   it should "give vertex 2 predecessor edge from 1 (not from 0)" in :
     withNegativeGraph { graph =>
-      val result = ShortestPaths.bellmanFord(graph, 0).get
+      val result = ShortestPaths.bellmanFord(graph, 0).getOrElse(fail("expected no negative cycle"))
       result.vertexTraverse(2) match
         case Some(e: AttributedDirectedEdge[Double, Int] @unchecked) =>
           e.white shouldBe 1
@@ -159,7 +168,7 @@ class BellmanFordSpec extends AnyFlatSpec with should.Matchers:
 
   it should "give vertex 3 predecessor edge from 2" in :
     withNegativeGraph { graph =>
-      val result = ShortestPaths.bellmanFord(graph, 0).get
+      val result = ShortestPaths.bellmanFord(graph, 0).getOrElse(fail("expected no negative cycle"))
       result.vertexTraverse(3) match
         case Some(e: AttributedDirectedEdge[Double, Int] @unchecked) =>
           e.white shouldBe 2
@@ -174,12 +183,12 @@ class BellmanFordSpec extends AnyFlatSpec with should.Matchers:
 
   behavior of "BellmanFord — negative cycle detection"
 
-  it should "return None when source can reach a negative cycle" in :
+  it should "return Left when source can reach a negative cycle" in :
     withNegativeCycleGraph { graph =>
-      ShortestPaths.bellmanFord(graph, 0) shouldBe None
+      ShortestPaths.bellmanFord(graph, 0).isLeft shouldBe true
     }
 
-  it should "return Some when source cannot reach the negative cycle" in :
+  it should "return Right when source cannot reach the negative cycle" in :
     // Negative cycle 1->2->1 exists but vertex 0 is disconnected from it
     val triplets: Seq[Triplet[Int, Double, EdgeType]] = Seq(
       Triplet(0, 3, Some(1.0), Directed),    // 0 only reaches 3
@@ -188,7 +197,7 @@ class BellmanFordSpec extends AnyFlatSpec with should.Matchers:
     )
     triplesToTryGraph[Int, Double](Vertex.createWithSet)(triplets) match
       case Success(g: DirectedGraph[Int, Double] @unchecked) =>
-        ShortestPaths.bellmanFord(g, 0) shouldBe defined
+        ShortestPaths.bellmanFord(g, 0).isRight shouldBe true
       case other => fail(s"unexpected: $other")
 
   // -------------------------------------------------------------------------
@@ -199,7 +208,7 @@ class BellmanFordSpec extends AnyFlatSpec with should.Matchers:
 
   it should "produce the same predecessor edges as Dijkstra on dijkstra.graph" in :
     withDijkstraGraph { graph =>
-      val bf = ShortestPaths.bellmanFord(graph, 0).get
+      val bf = ShortestPaths.bellmanFord(graph, 0).getOrElse(fail("expected no negative cycle"))
       val dj = ShortestPaths.dijkstra(graph, 0)
       // Both should agree on the incoming edge for every vertex
       graph.vertexMap.keySet.foreach { v =>
@@ -209,9 +218,9 @@ class BellmanFordSpec extends AnyFlatSpec with should.Matchers:
       }
     }
 
-  it should "return Some for dijkstra.graph (no negative weights)" in :
+  it should "return Right for dijkstra.graph (no negative weights)" in :
     withDijkstraGraph { graph =>
-      ShortestPaths.bellmanFord(graph, 0) shouldBe defined
+      ShortestPaths.bellmanFord(graph, 0).isRight shouldBe true
     }
 
   // -------------------------------------------------------------------------
@@ -227,7 +236,7 @@ class BellmanFordSpec extends AnyFlatSpec with should.Matchers:
     )
     triplesToTryGraph[Int, Double](Vertex.createWithSet)(triplets) match
       case Success(g: DirectedGraph[Int, Double] @unchecked) =>
-        val result = ShortestPaths.bellmanFord(g, 0).get
+        val result = ShortestPaths.bellmanFord(g, 0).getOrElse(fail("expected no negative cycle"))
         result.map.keySet shouldBe Set(1)
         result.vertexTraverse(2) shouldBe None
         result.vertexTraverse(3) shouldBe None

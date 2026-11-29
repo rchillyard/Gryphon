@@ -351,15 +351,19 @@ class AcyclicShortestPathsSpec extends AnyFlatSpec with should.Matchers:
   it should "agree with isCyclic, which is derived from it" in :
     withDag { graph =>
       graph.isCyclic shouldBe false
-      graph.topologicalOrder should not be empty
+      graph.topologicalOrder.isRight shouldBe true
+      graph.cycle shouldBe None
     }
 
-  it should "be None for a cyclic graph, and isCyclic true" in :
+  it should "be Left, naming the cycle, for a cyclic graph, and isCyclic true" in :
     val cyclic: Seq[Triplet[Int, Double, EdgeType]] = Seq(
       Triplet(0, 1, Some(1.0), Directed),
       Triplet(1, 0, Some(1.0), Directed))
     triplesToTryGraph[Int, Double](Vertex.createWithSet)(cyclic) match
       case Success(g: DirectedGraph[Int, Double] @unchecked) =>
-        g.topologicalOrder shouldBe None
+        g.topologicalOrder.isLeft shouldBe true
         g.isCyclic shouldBe true
+        // #193: the graph can now say which cycle, not merely that there is one. `cycle` reads
+        // the same memoized `topologicalOrder` that `isCyclic` does, so it costs nothing extra.
+        g.cycle.map(_.sameCycleAs(Cycle(Seq(0, 1)))) shouldBe Some(true)
       case Failure(x) => fail("graph construction failed", x)

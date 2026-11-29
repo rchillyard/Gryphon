@@ -129,4 +129,49 @@ public class TopologicalSortTest {
         g.addEdge(0, 1);
         assertThrows(IllegalStateException.class, () -> TopologicalSort.sort(g));
     }
+
+    // -------------------------------------------------------------------------
+    // findCycle — issue #193
+    // -------------------------------------------------------------------------
+    // The Scala side returns an Either whose left-hand side carries the cycle. Java has no
+    // Either, so sort() keeps returning Optional.empty() for a cyclic graph — the tests above
+    // are deliberately unchanged — and the detail is reached through findCycle instead.
+
+    @Test
+    void findCycle_is_empty_for_a_dag() {
+        assertEquals(Optional.empty(), TopologicalSort.findCycle(buildSimpleDAG()));
+    }
+
+    @Test
+    void findCycle_names_the_cycle_that_makes_sort_empty() {
+        Graph<Integer> cyclic = buildCyclicGraph();   // 0 -> 1 -> 2 -> 0
+        assertFalse(TopologicalSort.sort(cyclic).isPresent());
+
+        List<Integer> cycle = TopologicalSort.findCycle(cyclic).orElseThrow();
+        assertEquals(3, cycle.size());
+        // Each vertex once; where the list starts is an artefact of the search, so sort a copy
+        // rather than asserting a rotation.
+        assertEquals(List.of(0, 1, 2), cycle.stream().sorted().toList());
+    }
+
+    @Test
+    void findCycle_result_is_unmodifiable() {
+        List<Integer> cycle = TopologicalSort.findCycle(buildCyclicGraph()).orElseThrow();
+        assertThrows(UnsupportedOperationException.class, () -> cycle.add(99));
+    }
+
+    @Test
+    void findCycle_agrees_with_isDAG() {
+        assertNotEquals(TopologicalSort.isDAG(buildCyclicGraph()),
+                TopologicalSort.findCycle(buildCyclicGraph()).isPresent());
+        assertNotEquals(TopologicalSort.isDAG(buildSimpleDAG()),
+                TopologicalSort.findCycle(buildSimpleDAG()).isPresent());
+    }
+
+    @Test
+    void findCycle_on_an_undirected_graph_throws() {
+        Graph<Integer> g = Graph.undirected();
+        g.addEdge(0, 1);
+        assertThrows(IllegalStateException.class, () -> TopologicalSort.findCycle(g));
+    }
 }

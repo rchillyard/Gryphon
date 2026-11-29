@@ -13,7 +13,8 @@ import java.util.Optional;
  * <p>A topological sort orders vertices such that for every directed edge
  * {@code u → v}, vertex {@code u} appears before {@code v} in the ordering.
  * Topological sort is only defined for DAGs — if the graph contains a cycle,
- * {@link #sort} returns {@link Optional#empty()}.</p>
+ * {@link #sort} returns {@link Optional#empty()}, and {@link #findCycle} will tell you which
+ * cycle was responsible.</p>
  *
  * <p>The graph must be directed. Calling these methods on an undirected graph
  * will throw {@link IllegalStateException}.</p>
@@ -85,6 +86,45 @@ public class TopologicalSort {
      */
     public static <V> boolean isDAG(Graph<V> graph) {
         return sort(graph).isPresent();
+    }
+
+    /**
+     * Finds a directed cycle, if the graph has one.
+     *
+     * <p>{@link #sort(Graph)} and {@link #isDAG(Graph)} report <i>whether</i> a graph is cyclic;
+     * this reports <i>which</i> cycle makes it so. Added in 1.16.0 — see issue #193. On the Scala
+     * side the two are one method, {@code sort} returning an {@code Either} whose left-hand side
+     * carries the cycle; Java has no {@code Either}, so {@code sort} is unchanged and the detail
+     * is offered here instead.</p>
+     *
+     * <p>The list holds each vertex of the cycle <b>once</b>, with the edge from the last back to
+     * the first closing it: {@code [3, 6, 0]} means {@code 3 → 6 → 0 → 3}. Which vertex comes
+     * first is an artefact of where the search entered the cycle and means nothing, so two runs
+     * that report rotations of one list have reported the same cycle.</p>
+     *
+     * <p>Where a graph has several cycles, which one is returned is arbitrary — it is a witness,
+     * not a canonical answer. Unlike {@link #sort(Graph)}, however, this <b>is</b> stable for a
+     * given graph: it takes no generator and does not read the shuffled adjacency iterator.</p>
+     *
+     * <p><b>Usage example:</b>
+     * <pre>{@code
+     * Graph<String> cyclic = Graph.directed();
+     * cyclic.addEdge("A", "B");
+     * cyclic.addEdge("B", "A");
+     * TopologicalSort.findCycle(cyclic);  // Optional[[A, B]], i.e. A -> B -> A
+     * }</pre>
+     *
+     * @param <V>   the vertex type.
+     * @param graph a directed graph.
+     * @return {@code Optional} containing the vertices of a cycle, or
+     * {@code Optional.empty()} if the graph is acyclic.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    public static <V> Optional<List<V>> findCycle(Graph<V> graph) {
+        if (!graph.isDirected())
+            throw new IllegalStateException(
+                    "TopologicalSort.findCycle requires a directed graph");
+        return JavaFacadeBridge$.MODULE$.findCycle(graph.getScalaGraph());
     }
 
     // Not instantiable

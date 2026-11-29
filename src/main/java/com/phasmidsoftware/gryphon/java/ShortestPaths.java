@@ -5,6 +5,7 @@
 package com.phasmidsoftware.gryphon.java;
 
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
@@ -105,7 +106,7 @@ public class ShortestPaths {
         return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
                 JavaFacadeBridge$.MODULE$.dijkstraDouble(
                         graph.getScalaGraph(),
-                        (java.util.List) graph.weightedEdges(),
+                        (List) graph.weightedEdges(),
                         start,
                         random);
     }
@@ -255,7 +256,7 @@ public class ShortestPaths {
         return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
                 JavaFacadeBridge$.MODULE$.aStarDouble(
                         graph.getScalaGraph(),
-                        (java.util.List) graph.weightedEdges(),
+                        (List) graph.weightedEdges(),
                         start,
                         goal,
                         heuristic,
@@ -395,7 +396,7 @@ public class ShortestPaths {
         requireDirected(graph, "bellmanFord");
         return (Optional<Map<V, WeightedEdge<V, Double>>>) (Optional<?>)
                 JavaFacadeBridge$.MODULE$.bellmanFordDouble(
-                        (java.util.List) graph.weightedEdges(), start, random);
+                        (List) graph.weightedEdges(), start, random);
     }
 
     /**
@@ -456,6 +457,95 @@ public class ShortestPaths {
     }
 
     // -------------------------------------------------------------------------
+    // Negative cycles — which one, not merely whether (#193)
+    // -------------------------------------------------------------------------
+    // bellmanFord returns an empty Optional when a negative cycle is reachable, which says that
+    // no answer exists without saying why. On the Scala side 1.16.0 changed it to return an
+    // Either carrying the cycle; Java has no Either, so the methods above keep their shape and
+    // the detail is offered here.
+    //
+    // The list holds each vertex of the cycle once, with the edge from the last back to the first
+    // closing it: [1, 2, 3] means 1 → 2 → 3 → 1. Where it starts carries no meaning.
+
+    /**
+     * Finds a negative cycle reachable from {@code start}, if there is one.
+     *
+     * <p>Equivalently: explains why {@link #bellmanFord(WeightedGraph, Object)} returned an empty
+     * {@code Optional}. Every circuit of such a cycle is cheaper than the last, so no shortest
+     * path exists.</p>
+     *
+     * @param <V>   the vertex type.
+     * @param graph a directed {@code WeightedGraph<V, Double>}.
+     * @param start the source vertex.
+     * @return {@code Optional} containing the vertices of a negative cycle, or
+     * {@code Optional.empty()} if none is reachable from {@code start}.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    @SuppressWarnings("unchecked")
+    public static <V> Optional<List<V>> findNegativeCycle(
+            WeightedGraph<V, Double> graph,
+            V start) {
+        requireDirected(graph, "findNegativeCycle");
+        return (Optional<List<V>>) (Optional<?>)
+                JavaFacadeBridge$.MODULE$.findNegativeCycleDouble(
+                        (List) graph.weightedEdges(), start);
+    }
+
+    /**
+     * Finds a negative cycle reachable from {@code start}, drawing its adjacency order from
+     * {@code random}.
+     *
+     * <p>Where several negative cycles are reachable, which one is found depends on the order
+     * edges are relaxed in, and hence on {@code random}. It is a witness, not a canonical
+     * answer.</p>
+     *
+     * @param <V>    the vertex type.
+     * @param graph  a directed {@code WeightedGraph<V, Double>}.
+     * @param start  the source vertex.
+     * @param random the generator determining adjacency order.
+     * @return {@code Optional} containing the vertices of a negative cycle, or
+     * {@code Optional.empty()} if none is reachable from {@code start}.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    @SuppressWarnings("unchecked")
+    public static <V> Optional<List<V>> findNegativeCycle(
+            WeightedGraph<V, Double> graph,
+            V start,
+            Random random) {
+        requireDirected(graph, "findNegativeCycle");
+        return (Optional<List<V>>) (Optional<?>)
+                JavaFacadeBridge$.MODULE$.findNegativeCycleDouble(
+                        (List) graph.weightedEdges(), start, random);
+    }
+
+    /**
+     * Finds a negative cycle reachable from {@code start}, for a custom cost type.
+     *
+     * @param <V>        the vertex type.
+     * @param <E>        the cost type.
+     * @param graph      a directed {@code WeightedGraph<V, E>}.
+     * @param start      the source vertex.
+     * @param combine    adds two costs.
+     * @param zero       the identity for {@code combine}.
+     * @param comparator orders costs.
+     * @param random     the generator determining adjacency order.
+     * @return {@code Optional} containing the vertices of a negative cycle, or
+     * {@code Optional.empty()} if none is reachable from {@code start}.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    public static <V, E> Optional<List<V>> findNegativeCycle(
+            WeightedGraph<V, E> graph,
+            V start,
+            BinaryOperator<E> combine,
+            E zero,
+            Comparator<E> comparator,
+            Random random) {
+        requireDirected(graph, "findNegativeCycle");
+        return JavaFacadeBridge$.MODULE$.findNegativeCycleCustom(
+                graph.weightedEdges(), start, combine, zero, comparator, random);
+    }
+
+    // -------------------------------------------------------------------------
     // Acyclic shortest paths — DAGs, in linear time
     // -------------------------------------------------------------------------
 
@@ -511,7 +601,7 @@ public class ShortestPaths {
         requireDirected(graph, "acyclic");
         return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
                 JavaFacadeBridge$.MODULE$.acyclicShortestPathsDouble(
-                        (java.util.List) graph.weightedEdges(), start);
+                        (List) graph.weightedEdges(), start);
     }
 
     /**
@@ -583,11 +673,11 @@ public class ShortestPaths {
     public static <V> Map<V, WeightedEdge<V, Double>> acyclic(
             WeightedGraph<V, Double> graph,
             V start,
-            java.util.List<V> order) {
+            List<V> order) {
         requireDirected(graph, "acyclic");
         return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
                 JavaFacadeBridge$.MODULE$.acyclicShortestPathsDouble(
-                        (java.util.List) graph.weightedEdges(), start, order);
+                        (List) graph.weightedEdges(), start, order);
     }
 
     /**
@@ -612,7 +702,7 @@ public class ShortestPaths {
     public static <V, E> Map<V, WeightedEdge<V, E>> acyclic(
             WeightedGraph<V, E> graph,
             V start,
-            java.util.List<V> order,
+            List<V> order,
             BinaryOperator<E> combine,
             E zero,
             Comparator<E> comparator) {

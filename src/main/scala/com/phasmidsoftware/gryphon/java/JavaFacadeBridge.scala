@@ -1021,14 +1021,92 @@ private[java] object JavaFacadeBridge:
     scalaGraph match
       case dg: com.phasmidsoftware.gryphon.adjunct.DirectedGraph[V, ?] @unchecked =>
         dg.topologicalOrder match
-          case Some(order) =>
-            val javaList = new java.util.ArrayList[V]()
-            order.foreach(javaList.add)
-            JavaOptional.of(JavaCollections.unmodifiableList(javaList))
-          case None =>
+          case Right(order) =>
+            JavaOptional.of(verticesToJavaList(order))
+          case Left(_) =>
+            // The cycle is dropped here and offered separately by `findCycle`; see
+            // `optionalEdgeResult` for why the façade keeps its Optional shape.
             JavaOptional.empty()
       case _ =>
         throw com.phasmidsoftware.gryphon.core.GraphException("topologicalSort requires a DirectedGraph")
+
+  /**
+   * Copies a sequence of vertices into an unmodifiable Java list.
+   *
+   * The explicit lambda is not noise: `javaList.add` as a method value is ambiguous between
+   * `add(V)` and `add(int, V)`, and the `val _` is there because `add` returns a boolean that
+   * `-Wvalue-discard` would otherwise reject.
+   */
+  private def verticesToJavaList[V](vs: Seq[V]): JavaList[V] =
+    val javaList = new java.util.ArrayList[V]()
+    vs.foreach(v => { val _ = javaList.add(v) })
+    JavaCollections.unmodifiableList(javaList)
+
+  // ---------------------------------------------------------------------------
+  // Cycles (#193)
+  // ---------------------------------------------------------------------------
+  // The Scala side returns Either and names the cycle; Java has no Either, so `topologicalSort`
+  // and the `bellmanFord` family keep their Optional shape and the detail is offered here
+  // instead. See `optionalEdgeResult` for why that trade was taken this way round.
+  //
+  // The list is the cycle's vertices, each once, with the edge from the last back to the first
+  // closing it: [3, 6, 0] is the cycle 3 -> 6 -> 0 -> 3. Where it starts is an artefact of the
+  // search and carries no meaning.
+
+  /**
+   * The cycle that makes a directed graph cyclic, or empty if it is a DAG.
+   */
+  def findCycle[V](scalaGraph: AbstractGraph[V]): JavaOptional[JavaList[V]] =
+    scalaGraph match
+      case dg: com.phasmidsoftware.gryphon.adjunct.DirectedGraph[V, ?] @unchecked =>
+        dg.cycle match
+          case Some(c) => JavaOptional.of(verticesToJavaList(c.vertices))
+          case None => JavaOptional.empty()
+      case _ =>
+        throw com.phasmidsoftware.gryphon.core.GraphException("findCycle requires a DirectedGraph")
+
+  def findNegativeCycleDouble[V](
+                                        edges: JavaList[WeightedEdge[V, Double]],
+                                        start: V
+                                ): JavaOptional[JavaList[V]] =
+    findNegativeCycleDouble(edges, start, java.util.Random())
+
+  def findNegativeCycleDouble[V](
+                                        edges: JavaList[WeightedEdge[V, Double]],
+                                        start: V,
+                                        jr: java.util.Random
+                                ): JavaOptional[JavaList[V]] =
+    given Random = Random(jr)
+
+    given Ordering[Double] = scala.math.Ordering.Double.TotalOrdering
+
+    cycleToJavaOptional(com.phasmidsoftware.gryphon.traverse.ShortestPaths.bellmanFord[V, Double](materialiseWeighted(edges), start))
+
+  def findNegativeCycleCustom[V, E](
+                                           edges: JavaList[WeightedEdge[V, E]],
+                                           start: V,
+                                           combineFn: JavaBinaryOperator[E],
+                                           zero: E,
+                                           comparator: JavaComparator[E],
+                                           jr: java.util.Random
+                                   ): JavaOptional[JavaList[V]] =
+    given Random = Random(jr)
+
+    given Ordering[E] = Ordering.comparatorToOrdering(using comparator)
+
+    given Monoid[E] with
+      def empty: E = zero
+
+      def combine(x: E, y: E): E = combineFn.apply(x, y)
+    cycleToJavaOptional(com.phasmidsoftware.gryphon.traverse.ShortestPaths.bellmanFord[V, E](materialiseWeighted(edges), start))
+
+  /** The mirror image of `optionalEdgeResult`: keeps the Left and discards the Right. */
+  private def cycleToJavaOptional[V, X](
+                                               result: Either[com.phasmidsoftware.gryphon.core.Cycle[V], X]
+                                       ): JavaOptional[JavaList[V]] =
+    result match
+      case Left(c) => JavaOptional.of(verticesToJavaList(c.vertices))
+      case Right(_) => JavaOptional.empty()
 
   // ---------------------------------------------------------------------------
   // Kosaraju
@@ -1097,12 +1175,20 @@ private[java] object JavaFacadeBridge:
     JavaCollections.unmodifiableMap(javaMap)
 
   /** As `edgeResultToJavaMap`, for an algorithm that may report failure. */
+  // Takes the Either that `bellmanFord` returns since 1.16.0 (#193) and gives Java back an
+  // Optional, deliberately dropping the negative cycle on the Left.
+  //
+  // Java has no Either, and the alternative -- throwing GryphonException with the cycle, as the
+  // façade does for other failures -- would break every existing Java caller and the tests that
+  // assert Optional.empty(). So the façade's shape is unchanged and the detail is offered
+  // separately, through `findNegativeCycle` below. That is a second decision rather than a
+  // consequence of the Scala one, and it was taken the conservative way round.
   private def optionalEdgeResult[V, E, X <: com.phasmidsoftware.gryphon.core.Edge[V, E]](
-                                                                                                result: Option[com.phasmidsoftware.gryphon.traverse.TraversalResult[V, X]]
+                                                                                                result: Either[com.phasmidsoftware.gryphon.core.Cycle[V], com.phasmidsoftware.gryphon.traverse.TraversalResult[V, X]]
                                                                                         ): JavaOptional[JavaMap[V, WeightedEdge[V, E]]] =
     result match
-      case Some(r) => JavaOptional.of(edgeResultToJavaMap(r))
-      case None => JavaOptional.empty()
+      case Right(r) => JavaOptional.of(edgeResultToJavaMap(r))
+      case Left(_) => JavaOptional.empty()
 
   // ---------------------------------------------------------------------------
   // Result conversion — MST list (Kruskal)

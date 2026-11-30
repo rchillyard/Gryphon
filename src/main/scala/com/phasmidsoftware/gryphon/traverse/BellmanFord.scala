@@ -5,8 +5,8 @@
 package com.phasmidsoftware.gryphon.traverse
 
 import cats.kernel.Monoid
-import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedEdge, DirectedGraph}
-import com.phasmidsoftware.gryphon.core.{Cycle, GraphException, VertexTraversalResult}
+import com.phasmidsoftware.gryphon.adjunct.DirectedGraph
+import com.phasmidsoftware.gryphon.core.{AttributedDirectedEdge, Cycle, DirectedEdge, GraphException, VertexTraversalResult}
 import scala.annotation.tailrec
 import scala.collection.immutable.Queue
 import scala.util.Random

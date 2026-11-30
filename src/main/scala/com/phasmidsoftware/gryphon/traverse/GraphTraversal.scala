@@ -1,8 +1,7 @@
 package com.phasmidsoftware.gryphon.traverse
 
 import cats.kernel.Monoid
-import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, UndirectedEdge}
-import com.phasmidsoftware.gryphon.core.{Edge, EvaluableGraphNeighboursTraversal, Traversable, TraversalResult, VertexTraversalResult}
+import com.phasmidsoftware.gryphon.core.{AttributedDirectedEdge, Edge, EvaluableGraphNeighboursTraversal, Traversable, TraversalResult, UndirectedEdge, VertexTraversalResult}
 // Visitor's own Monoid is hidden so that the wildcard does not make it ambiguous with Cats'.
 import com.phasmidsoftware.visitor.core.{*, given}
 import scala.collection.mutable

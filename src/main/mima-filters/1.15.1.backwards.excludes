@@ -89,3 +89,27 @@ ProblemFilters.exclude[MissingTypesProblem]("com.phasmidsoftware.gryphon.travers
 ProblemFilters.exclude[MissingTypesProblem]("com.phasmidsoftware.gryphon.traverse.TopologicalSort")
 ProblemFilters.exclude[ReversedMissingMethodProblem]("com.phasmidsoftware.gryphon.traverse.GraphTraversal.run(com.phasmidsoftware.gryphon.core.Traversable,java.lang.Object,scala.util.Random)com.phasmidsoftware.gryphon.core.TraversalResult")
 ProblemFilters.exclude[ReversedMissingMethodProblem]("com.phasmidsoftware.gryphon.traverse.MSTAlgorithm.apply(com.phasmidsoftware.gryphon.adjunct.UndirectedGraph,scala.util.Random)com.phasmidsoftware.gryphon.core.MSTResult")
+
+# ============================================================================
+# The edge hierarchy moves to core in 1.16.0: DirectedEdge.scala and UndirectedEdge.scala from
+# com.phasmidsoftware.gryphon.adjunct to com.phasmidsoftware.gryphon.core. See issue #200.
+#
+# Seven entries, and only seven, although these four types appear throughout the API. That is not
+# luck: the fifty filters above, added for #190, exclude by SYMBOL NAME without a signature, and
+# a filter written that way covers every overload and every signature mentioning the symbol. So
+# the methods taking or returning an edge were already covered, and what is left is the four
+# classes themselves with their three companions.
+#
+# The move is what removes core -> adjunct: Edge and Connexion were in core while every concrete
+# subtype was in adjunct, so TraversalResult and RootedForest had to reach up for them.
+#
+# DELETE THIS FILE at 1.16.0's post-release, with everything above it. See the header.
+# ============================================================================
+
+ProblemFilters.exclude[MissingClassProblem]("com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge")
+ProblemFilters.exclude[MissingClassProblem]("com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge$")
+ProblemFilters.exclude[MissingClassProblem]("com.phasmidsoftware.gryphon.adjunct.DirectedEdge")
+ProblemFilters.exclude[MissingClassProblem]("com.phasmidsoftware.gryphon.adjunct.OrderedEdge")
+ProblemFilters.exclude[MissingClassProblem]("com.phasmidsoftware.gryphon.adjunct.OrderedEdge$")
+ProblemFilters.exclude[MissingClassProblem]("com.phasmidsoftware.gryphon.adjunct.UndirectedEdge")
+ProblemFilters.exclude[MissingClassProblem]("com.phasmidsoftware.gryphon.adjunct.UndirectedEdge$")

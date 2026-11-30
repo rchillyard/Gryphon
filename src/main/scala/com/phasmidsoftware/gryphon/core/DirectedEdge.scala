@@ -1,6 +1,5 @@
-package com.phasmidsoftware.gryphon.adjunct
+package com.phasmidsoftware.gryphon.core
 
-import com.phasmidsoftware.gryphon.core.{Directed, Edge, EdgeType}
 
 /**
  * An abstract trait representing a directed edge in a graph.

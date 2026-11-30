@@ -1,4 +1,5 @@
 package com.phasmidsoftware.gryphon.traverse
+import com.phasmidsoftware.gryphon.core.{AbstractVertexTraversalResult, TraversalResult}
 
 import com.phasmidsoftware.gryphon.adjunct.DirectedGraph
 import com.phasmidsoftware.gryphon.core.{Cycle, GraphException}

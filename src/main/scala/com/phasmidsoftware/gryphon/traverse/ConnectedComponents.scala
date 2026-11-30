@@ -3,6 +3,7 @@
  */
 
 package com.phasmidsoftware.gryphon.traverse
+import com.phasmidsoftware.gryphon.core.{AbstractComponentResult, TraversalResult, Connexions}
 
 import com.phasmidsoftware.gryphon.core.{Graph, GraphException, Traversable}
 import scala.annotation.tailrec

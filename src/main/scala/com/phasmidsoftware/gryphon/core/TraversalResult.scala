@@ -1,10 +1,8 @@
-package com.phasmidsoftware.gryphon.traverse
+package com.phasmidsoftware.gryphon.core
 
 import cats.kernel.Monoid
 
 import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedEdge, UndirectedEdge}
-import com.phasmidsoftware.gryphon.core
-import com.phasmidsoftware.gryphon.core.{Connexion, Edge, GraphException}
 import scala.util.Random
 
 /**
@@ -102,7 +100,7 @@ object TraversalResult {
    * as a `TraversalResult` object.
    *
    * @param f           a function applied to each edge, transforming each `Edge[V, E]` into a value of type `T`
-   * @param traversable the graph or data structure implementing the `core.Traversable` interface over edge type `E`
+   * @param traversable the graph or data structure implementing the `Traversable` interface over edge type `E`
    * @tparam V the type of vertices connected by the edges in the graph
    * @tparam E the type of the attributes associated with the edges in the graph
    * @tparam T the resulting type after applying the function `f` to each edge
@@ -110,7 +108,7 @@ object TraversalResult {
    *         NOTE that the static type is the edge-keyed one, not `TraversalResult`: `edgeTraverse` lives only on
    *         that branch, so returning the general type would hide the one method callers want (#71).
    */
-  def edgeTraversal[V, E, T](f: Edge[V, E] => T)(traversable: core.EdgeTraversable[V, E]): AbstractEdgeTraversalResult[T] =
+  def edgeTraversal[V, E, T](f: Edge[V, E] => T)(traversable: EdgeTraversable[V, E]): AbstractEdgeTraversalResult[T] =
     EdgeTraversalResult(traversable.edges.foldLeft(List[T]())((list, edge) => f(edge) :: list))
 
   /**
@@ -691,7 +689,7 @@ object Connexions {
    * The traversal starts from the specified vertex, processes each vertex using the provided function,
    * and returns the resulting connexions.
    *
-   * @param graph  the graph-like structure to be traversed, of type `core.Traversable[V]`.
+   * @param graph  the graph-like structure to be traversed, of type `Traversable[V]`.
    * @param start  the starting vertex for the DFS traversal, of type `V`.
    * @param random the generator determining adjacency order, forwarded to `getConnexions`.
    *               Without it this method could not be seeded at all: a `given Random` at the
@@ -702,7 +700,7 @@ object Connexions {
    * @return a `Connexions[V, E]` encapsulating the result of the traversal, mapping each reached
    *         vertex to the directed edge by which it was reached.
    */
-  def create[V, E](graph: core.Traversable[V])(start: V)(using random: Random = Random()): Connexions[V, E] = {
+  def create[V, E](graph: Traversable[V])(start: V)(using random: Random = Random()): Connexions[V, E] = {
     graph.getConnexions(start)
   }
 

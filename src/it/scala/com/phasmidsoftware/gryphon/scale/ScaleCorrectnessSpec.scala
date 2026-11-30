@@ -1,4 +1,5 @@
 package com.phasmidsoftware.gryphon.scale
+import com.phasmidsoftware.gryphon.core.TraversalResult
 
 import com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge
 import com.phasmidsoftware.gryphon.traverse.*

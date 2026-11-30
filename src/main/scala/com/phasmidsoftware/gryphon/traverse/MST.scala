@@ -1,4 +1,5 @@
 package com.phasmidsoftware.gryphon.traverse
+import com.phasmidsoftware.gryphon.core.{MSTResult, MSTParentMap, MSTEdgeList}
 
 import cats.kernel.Monoid
 import com.phasmidsoftware.gryphon.adjunct.UndirectedGraph

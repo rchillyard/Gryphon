@@ -1,4 +1,5 @@
 package com.phasmidsoftware.gryphon.traverse
+import com.phasmidsoftware.gryphon.core.AbstractComponentResult
 
 import com.phasmidsoftware.gryphon.adjunct.{DirectedGraph, UndirectedGraph}
 import com.phasmidsoftware.gryphon.core.*

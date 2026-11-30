@@ -4,7 +4,7 @@
 
 package com.phasmidsoftware.gryphon.traverse
 
-import com.phasmidsoftware.gryphon.core.{Graph, GraphException, Traversable}
+import com.phasmidsoftware.gryphon.core.{AbstractComponentResult, Connexions, Graph, GraphException, Traversable, TraversalResult}
 import scala.annotation.tailrec
 import scala.util.Random
 

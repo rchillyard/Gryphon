@@ -1,7 +1,6 @@
-package com.phasmidsoftware.gryphon.traverse
+package com.phasmidsoftware.gryphon.core
 
 import com.phasmidsoftware.gryphon.adjunct.UndirectedEdge
-import com.phasmidsoftware.gryphon.core.Edge
 
 /**
   * One step down a [[RootedForest]]: a child vertex together with the edge it hangs by.
@@ -155,7 +154,7 @@ object RootedForest {
     * @tparam E the edge-attribute type.
     * @return the parent vertex.
     */
-  private[traverse] def parentOf[V, E](child: V, edge: Edge[V, E]): V = edge match {
+  private[core] def parentOf[V, E](child: V, edge: Edge[V, E]): V = edge match {
     case ue: UndirectedEdge[V, E] @unchecked => ue.other(child)
     case e => e.white
   }

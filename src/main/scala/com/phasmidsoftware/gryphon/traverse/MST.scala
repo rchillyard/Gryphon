@@ -2,6 +2,7 @@ package com.phasmidsoftware.gryphon.traverse
 
 import cats.kernel.Monoid
 import com.phasmidsoftware.gryphon.adjunct.UndirectedGraph
+import com.phasmidsoftware.gryphon.core.{MSTEdgeList, MSTParentMap, MSTResult}
 import scala.util.Random
 
 /**

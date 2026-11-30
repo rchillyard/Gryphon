@@ -5,6 +5,7 @@
 package com.phasmidsoftware.gryphon.traverse
 
 import com.phasmidsoftware.gryphon.adjunct.DirectedGraph
+import com.phasmidsoftware.gryphon.core.{AbstractComponentResult, TraversalResult}
 import com.phasmidsoftware.visitor.core.Tracer
 import scala.util.Random
 
@@ -24,7 +25,7 @@ import scala.util.Random
  *
  * This is a sharper warning than the one on `ConnectedResult`, whose ids happen not to vary --
  * and the two now share a supertype precisely so that the difference is stated once rather than
- * half-remembered on each. See [[AbstractComponentResult]] and #168.
+ * half-remembered on each. See [[com.phasmidsoftware.gryphon.core.AbstractComponentResult]] and #168.
  *
  * ==It was a bare `Map` until 1.15.0==
  *

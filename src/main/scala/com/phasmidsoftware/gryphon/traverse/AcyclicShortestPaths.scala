@@ -7,6 +7,7 @@ package com.phasmidsoftware.gryphon.traverse
 import cats.kernel.Monoid
 import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedEdge, DirectedGraph}
 import scala.util.Random
+import com.phasmidsoftware.gryphon.core.VertexTraversalResult
 
 /**
  * Computes shortest paths in a weighted DAG using topological relaxation.

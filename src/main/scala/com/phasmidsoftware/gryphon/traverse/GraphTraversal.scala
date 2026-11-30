@@ -2,7 +2,7 @@ package com.phasmidsoftware.gryphon.traverse
 
 import cats.kernel.Monoid
 import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, UndirectedEdge}
-import com.phasmidsoftware.gryphon.core.{Edge, EvaluableGraphNeighboursTraversal, Traversable}
+import com.phasmidsoftware.gryphon.core.{Edge, EvaluableGraphNeighboursTraversal, Traversable, TraversalResult, VertexTraversalResult}
 // Visitor's own Monoid is hidden so that the wildcard does not make it ambiguous with Cats'.
 import com.phasmidsoftware.visitor.core.{*, given}
 import scala.collection.mutable
@@ -16,6 +16,34 @@ import scala.util.Random
  *   - the frontier type (Stack, Queue, IndexedPrioQueue)
  *   - the frontier element type (V for DFS/BFS, (E,V) for Dijkstra/Prim)
  *   - the cost-update strategy (none, cumulative, edge-only)
+ *
+ * ==What this file is, and what the sibling files are (#190)==
+ *
+ * The `traverse` package looked unbalanced: `ShortestPaths.scala` has `AcyclicShortestPaths.scala`
+ * and `BellmanFord.scala` beside it, `MST.scala` has `Kruskal.scala` and `Boruvka.scala`,
+ * `StronglyConnectedComponents.scala` has `Kosaraju.scala` — while `ConnectedComponents` and
+ * `TopologicalSort` have no second file at all. #190 raised that as surplus files. It is not:
+ * the split is the most informative thing in the module, and nothing said it out loud.
+ *
+ * '''This file holds exactly the algorithms the traversal engine can express''' — those reducible
+ * to a frontier, a neighbour rule and a cost rule, so that they fall out of `Traversal` and need
+ * no file of their own: `ShortestPaths.dijkstra` and `aStar`, and `MST.prim`.
+ *
+ * '''The sibling files hold exactly the ones it cannot.''' That is a real category and not noise:
+ *
+ *  - `Kruskal` — sort the edges, then union-find;
+ *  - `Boruvka` — rounds over components;
+ *  - `BellmanFord` — V−1 sweeps over the whole edge set;
+ *  - `AcyclicShortestPaths` — relaxation in topological order;
+ *  - `Kosaraju` — two depth-first passes with bookkeeping in between.
+ *
+ * All five are `private[traverse]` (#171, 1.15.0), so a caller reaches them only through the
+ * problem object — `MST.kruskal`, not `Kruskal.mst` — and the file boundary costs them nothing.
+ *
+ * So the rule for this package is that `traverse` is where '''algorithms''' live, and the question
+ * a reader needs answered is which of them the engine expresses. The result types are shapes
+ * rather than algorithms, so they left for `core` in 1.16.0 — which is why `TraversalResult`
+ * moved under #190 and this file deliberately did not.
  *
  * @tparam V the vertex type
  * @tparam E the edge-attribute type (Unit for DFS/BFS)

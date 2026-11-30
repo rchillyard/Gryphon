@@ -4,7 +4,9 @@
 
 package com.phasmidsoftware.gryphon.core
 
-import com.phasmidsoftware.gryphon.traverse.{BFSTraversal, Connexions, DFSTraversal, TraversalResult}
+// Connexions and TraversalResult are no longer imported: they live in this package since 1.16.0
+// (#190). The two Traversal classes are algorithms and stay in `traverse`.
+import com.phasmidsoftware.gryphon.traverse.{BFSTraversal, DFSTraversal}
 import com.phasmidsoftware.visitor.core.*
 import scala.collection.mutable
 import scala.util.{Random, Try}

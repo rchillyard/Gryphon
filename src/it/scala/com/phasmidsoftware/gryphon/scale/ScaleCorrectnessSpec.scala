@@ -1,6 +1,7 @@
 package com.phasmidsoftware.gryphon.scale
 
 import com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge
+import com.phasmidsoftware.gryphon.core.TraversalResult
 import com.phasmidsoftware.gryphon.traverse.*
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers

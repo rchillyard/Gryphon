@@ -1164,7 +1164,7 @@ private[java] object JavaFacadeBridge:
    * parameter `X` rather than plain `Edge[V, E]`.
    */
   private def edgeResultToJavaMap[V, E, X <: com.phasmidsoftware.gryphon.core.Edge[V, E]](
-                                                                                                 result: com.phasmidsoftware.gryphon.traverse.TraversalResult[V, X]
+                                                                                                 result: com.phasmidsoftware.gryphon.core.TraversalResult[V, X]
                                                                                          ): JavaMap[V, WeightedEdge[V, E]] =
     val javaMap = new JavaLinkedHashMap[V, WeightedEdge[V, E]]()
     result.keySet.foreach { v =>
@@ -1184,7 +1184,7 @@ private[java] object JavaFacadeBridge:
   // separately, through `findNegativeCycle` below. That is a second decision rather than a
   // consequence of the Scala one, and it was taken the conservative way round.
   private def optionalEdgeResult[V, E, X <: com.phasmidsoftware.gryphon.core.Edge[V, E]](
-                                                                                                result: Either[com.phasmidsoftware.gryphon.core.Cycle[V], com.phasmidsoftware.gryphon.traverse.TraversalResult[V, X]]
+                                                                                                result: Either[com.phasmidsoftware.gryphon.core.Cycle[V], com.phasmidsoftware.gryphon.core.TraversalResult[V, X]]
                                                                                         ): JavaOptional[JavaMap[V, WeightedEdge[V, E]]] =
     result match
       case Right(r) => JavaOptional.of(edgeResultToJavaMap(r))

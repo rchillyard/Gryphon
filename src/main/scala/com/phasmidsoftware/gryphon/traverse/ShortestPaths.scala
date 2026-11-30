@@ -2,7 +2,7 @@ package com.phasmidsoftware.gryphon.traverse
 
 import cats.kernel.Monoid
 import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedEdge, DirectedGraph}
-import com.phasmidsoftware.gryphon.core.Cycle
+import com.phasmidsoftware.gryphon.core.{Cycle, TraversalResult, VertexTraversalResult}
 import scala.util.Random
 
 /**

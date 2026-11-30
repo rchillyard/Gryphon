@@ -6,6 +6,7 @@ package com.phasmidsoftware.gryphon.core
 
 import com.phasmidsoftware.gryphon.traverse.{BFSTraversal, Connexions, DFSTraversal, TraversalResult}
 import com.phasmidsoftware.visitor.core.*
+import scala.collection.mutable
 import scala.util.{Random, Try}
 
 /**
@@ -189,49 +190,78 @@ trait Traversable[V] {
    * @note Result: varies with adjacency order; pin a seed with `given Random` to fix it.
    */
   def getConnexions[E](start: V)(using random: Random = Random()): Connexions[V, E] = {
-    // Visitor 1.8.0's ParentedVisitor does expose the predecessor *vertex*, but what this
-    // method needs is the incoming *edge*, and Visitor has no notion of an edge — Neighbours
-    // yields nodes. So we still run a manual DFS that tracks the incoming adjacency for each
-    // discovered vertex (i.e. the edge used to reach it from its DFS parent). Lifting this into
-    // the engine would require V to carry the edge; see Gryphon #53 and Visitor #20.
-    import scala.annotation.tailrec
+    // This ran a hand-rolled DFS until 1.16.0, because the engine could not express it: the method
+    // needs the incoming EDGE, and Visitor has no notion of an edge -- `Neighbours` yields nodes.
+    // That is still true, and this now runs on the engine anyway. See #53.
+    //
+    // The route is the one Dijkstra and Prim have always used, which #53 did not list among its
+    // options: keep the edge bookkeeping BESIDE the engine rather than inside it.
+    // `WeightedTraversal` owns a mutable `pred` map and exposes it through `Evaluable`; Visitor
+    // still sees only nodes. The unweighted case needs the same trick in a simpler form, since the
+    // DFS tree parent now comes back from the engine for free.
+    //
+    // ONE shuffled adjacency list per vertex, materialised on first use, and the SAME list is both
+    // walked by the engine and consulted afterwards. That is what makes this correct, and it is
+    // precisely the objection #53 raises against looking the edge up by its endpoints:
+    //
+    //   "it is whichever adjacency runs u -> v. That is unambiguous only if there is at most one
+    //    such edge. There is not. [...] So the lookup can return the wrong edge, silently."
+    //
+    // Sound against a lookup that re-reads the graph, because #184 established that `fromTriplets`
+    // does build parallel edges. It does not apply here. Among duplicates the engine expands the
+    // one it meets FIRST -- `dfsTracking` pushes `childFrames ::: rest` and pops the head -- and
+    // `find` returns the first match in that same list. They cannot disagree, because there is only
+    // one list. Re-deriving it per call is what would reintroduce the ambiguity, since
+    // `filteredAdjacencies` shuffles afresh on every call.
+    val adjacencies = mutable.Map.empty[V, List[Adjacency[V]]]
 
-    // Stack holds (child, incomingAdjacency) pairs; `start` has no incoming adjacency, being the
-    // root. `visited` and `result` are carried as arguments rather than mutated — the loop was
-    // already tail-recursive, so they had only to be threaded through it.
-    @tailrec
-    def loop(
-                    stack: List[(V, Option[Adjacency[V]])],
-                    visited: Set[V],
-                    result: Map[V, Option[Adjacency[V]]]
-            ): Map[V, Option[Adjacency[V]]] = stack match
-      case Nil =>
-        result
-      case (v, _) :: rest if visited.contains(v) =>
-        loop(rest, visited, result)
-      case (v, incoming) :: rest =>
-        val seen = visited + v
-        // Push unvisited neighbours with the adjacency used to reach them.
-        val children: List[(V, Option[Adjacency[V]])] =
-          filteredAdjacencies(_ => true)(v)
-                  .filterNot(a => seen.contains(a.vertex))
-                  .map(a => (a.vertex, Some(a)))
-                  .toList
-        loop(children ::: rest, seen, result + (v -> incoming))
+    def adjacenciesOf(v: V): List[Adjacency[V]] =
+      adjacencies.getOrElseUpdate(v, filteredAdjacencies(_ => true)(v).toList)
 
-    loop(List((start, None)), Set.empty, Map.empty)
-            .foldLeft[Connexions[V, E]](Connexions.empty[V, E]) {
-              case (acc, (child, Some(AdjacencyEdge(connexion, _)))) =>
-                acc.addConnexion(child, connexion)
-              case (acc, _) =>
-                acc
-            }
+    given GraphNeighbours[V] = (v: V) => adjacenciesOf(v).iterator.map(_.vertex)
+
+    // Named rather than taken from Visitor's top-level given, which a wildcard import does not
+    // bring into scope in Scala 3 (it would need `import ...given`).
+    given VisitedSet[V] = VisitedSet.empty[V]
+
+    // The journal's values are not wanted -- only the came-from map is -- but a JournaledVisitor
+    // needs an Evaluable, so this is the identity one.
+    given Evaluable[V, V] with
+      def evaluate(v: V): Option[V] = Some(v)
+
+    // `withListJournalAndCameFrom` records the EXPLORATION parent (`CameFromJournal.exploration`,
+    // last writer wins), which is the DFS tree and not the discovery star. That distinction is
+    // Visitor 1.10.0's fix for #146, and it is what makes this equivalent to the loop it replaces:
+    // the old stack recorded the adjacency on the frame it popped, and the frame popped for a
+    // vertex is the one pushed by its last discoverer.
+    // `Traversal.dfs` directly, NOT this trait's own `dfs`: that one derives its `GraphNeighbours`
+    // from `adjacentVertices`, which shuffles afresh, and the cached list above would then not be
+    // the list the engine walked -- which is the whole of the argument two paragraphs up.
+    val visitor = JournaledVisitor.withListJournalAndCameFrom[V, V]
+    val parents: Map[V, V] =
+      Traversal.dfs(start, visitor).asInstanceOf[JournaledVisitor[V, V, ?]].cameFrom.getOrElse(Map.empty)
+
+    // `start` is absent from the came-from map, being the root, so no filtering is needed here --
+    // the old loop recorded it with a `None` incoming adjacency and dropped it in this same fold.
+    parents.foldLeft[Connexions[V, E]](Connexions.empty[V, E]) {
+      case (acc, (child, parent)) =>
+        adjacenciesOf(parent).find(_.vertex == child) match
+          case Some(AdjacencyEdge(connexion, _)) =>
+            acc.addConnexion(child, connexion)
+          case _ =>
+            acc
+    }
   }
 
   /**
    * Derives a `GraphNeighbours[V]` instance from `adjacentVertices`.
-   * Used internally by the default implementations of `vertexMappedTraversalDfs`,
-   * `vertexMappedTraversalBfs`, and `getConnexions`.
+   * Used internally by the default implementations of `vertexMappedTraversalDfs` and
+   * `vertexMappedTraversalBfs`.
+   *
+   * `getConnexions` deliberately does NOT use this, although it is a traversal of the same shape
+   * (#53). It needs the adjacency it followed and not merely the vertex, so it builds its own
+   * `GraphNeighbours` over a materialised adjacency list -- which this one, deriving from
+   * `adjacentVertices`, reshuffles on every call.
    *
    * Narrowed from public to `protected[core]` in 1.12.0 (#93). It is derived state — a type class
    * instance built from `adjacentVertices` — rather than anything a caller of a graph needs, and

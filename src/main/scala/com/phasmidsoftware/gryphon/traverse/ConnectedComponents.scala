@@ -61,8 +61,13 @@ case class ConnectedResult[V, E](map: Map[V, Int], connexions: Connexions[V, E])
 /**
  * Computes connected components of an undirected graph.
  *
- * Uses `getConnexions` (the manual parent-tracking DFS on `Traversable`) to explore
- * each component in turn, labelling vertices with a monotonically increasing component ID.
+ * Uses `getConnexions` to explore each component in turn, labelling vertices with a monotonically
+ * increasing component ID. That method was a hand-rolled DFS on `Traversable` until 1.16.0 and now
+ * runs on the traversal engine (#53); nothing here changed, and the trees are the same ones.
+ *
+ * NOTE that the `Connexions` this builds is the union of one per component, so it holds '''one
+ * root per component''' and is a forest rather than a tree. `connexions.forest` is the downward
+ * view of it, and `forest.roots` are the component representatives (#76).
  *
  * NOTE: this implementation is intended for undirected graphs only.
  * For strongly connected components of a directed graph,

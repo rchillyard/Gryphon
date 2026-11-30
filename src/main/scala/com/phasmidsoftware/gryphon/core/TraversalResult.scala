@@ -607,8 +607,8 @@ object VertexTraversalResult {
  *
  * The invariants the `CONSIDER` wanted to make structural -- one incoming edge per key, no cycles,
  * root absent -- are still conventions here rather than types. That is deliberate: all four of this
- * library's parent maps have them, so making them structural is a question about the result
- * hierarchy (#71, #190) and not about this one type.
+ * library's parent maps have them, so making them structural is a question about the graph type
+ * hierarchy (#86, for 2.0.0) and not about this one type.
  *
  * @param connexions a map where each key is a vertex of type `V` and its value is a tuple `(V, V)`
  *                   representing the result associated with traversal from this vertex.

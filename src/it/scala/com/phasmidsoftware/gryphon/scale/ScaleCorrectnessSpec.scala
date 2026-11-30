@@ -1,7 +1,6 @@
 package com.phasmidsoftware.gryphon.scale
 
-import com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge
-import com.phasmidsoftware.gryphon.core.TraversalResult
+import com.phasmidsoftware.gryphon.core.{AttributedDirectedEdge, TraversalResult}
 import com.phasmidsoftware.gryphon.traverse.*
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -158,7 +157,7 @@ class ScaleCorrectnessSpec extends AnyFlatSpec with Matchers:
   }
 
   /** Walks each vertex's recorded predecessor edge back to the source, summing the weights. */
-  private def distances(result: TraversalResult[Int, ? <: com.phasmidsoftware.gryphon.adjunct.DirectedEdge[Int, Double]]): Map[Int, Double] =
+  private def distances(result: TraversalResult[Int, ? <: com.phasmidsoftware.gryphon.core.DirectedEdge[Int, Double]]): Map[Int, Double] =
     def cost(v: Int, seen: Set[Int]): Double =
       if v == 0 then 0.0
       else if seen.contains(v) then fail(s"cycle in the predecessor map at $v")

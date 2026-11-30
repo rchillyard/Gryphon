@@ -5,7 +5,7 @@
 package com.phasmidsoftware.gryphon.traverse
 
 import cats.kernel.Monoid
-import com.phasmidsoftware.gryphon.adjunct.{Connectivity, UndirectedEdge, UndirectedGraph}
+import com.phasmidsoftware.gryphon.adjunct.{Connectivity, UndirectedGraph}
 import com.phasmidsoftware.gryphon.core.*
 import scala.annotation.nowarn
 

@@ -1,12 +1,12 @@
 package com.phasmidsoftware.gryphon.java
 
-import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedGraph, UndirectedEdge, UndirectedGraph}
+import com.phasmidsoftware.gryphon.adjunct.{DirectedGraph, UndirectedGraph}
 import com.phasmidsoftware.gryphon.builder.GraphBuilder
 // Deliberately not a wildcard, for the same reason as the traverse import below: package
 // `...gryphon.java` has its own `Edge` and `Graph`, and Scala ranks a wildcard import ABOVE
 // package members that come from a different file. So `core.*` rebinds `Edge` to `core.Edge[V, E]`
 // and `materialise`'s `JavaList[Edge[V]]` stops compiling — which is exactly what happened.
-import com.phasmidsoftware.gryphon.core.{AbstractGraph, EdgeGraph, EvaluableGraphNeighboursTraversal, GraphException, Vertex, VertexMap}
+import com.phasmidsoftware.gryphon.core.{AbstractGraph, AttributedDirectedEdge, EdgeGraph, EvaluableGraphNeighboursTraversal, GraphException, UndirectedEdge, Vertex, VertexMap}
 import com.phasmidsoftware.gryphon.parse.Parseable
 import scala.annotation.unused
 // Kept to six selectors or fewer, and deliberately not a wildcard: this file is in package

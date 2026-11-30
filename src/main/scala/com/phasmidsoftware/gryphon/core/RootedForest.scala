@@ -1,7 +1,5 @@
 package com.phasmidsoftware.gryphon.core
 
-import com.phasmidsoftware.gryphon.adjunct.UndirectedEdge
-
 /**
   * One step down a [[RootedForest]]: a child vertex together with the edge it hangs by.
   *

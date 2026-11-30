@@ -2,7 +2,6 @@ package com.phasmidsoftware.gryphon.core
 
 import cats.kernel.Monoid
 
-import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedEdge, UndirectedEdge}
 import scala.util.Random
 
 /**

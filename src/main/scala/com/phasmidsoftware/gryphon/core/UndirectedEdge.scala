@@ -1,6 +1,5 @@
-package com.phasmidsoftware.gryphon.adjunct
+package com.phasmidsoftware.gryphon.core
 
-import com.phasmidsoftware.gryphon.core.{Edge, EdgeType, Undirected}
 
 /**
  * Represents an undirected edge in a graph structure, connecting two vertices (`white` and `black`) equally,

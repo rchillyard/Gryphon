@@ -1,6 +1,6 @@
 package com.phasmidsoftware.gryphon.core
 
-import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedEdge, UndirectedGraph}
+import com.phasmidsoftware.gryphon.adjunct.UndirectedGraph
 import com.phasmidsoftware.gryphon.parse.GraphParser
 // Connexions and VertexTraversalResult moved to this package in 1.16.0 (#190).
 import com.phasmidsoftware.gryphon.util.TryUsing
@@ -25,8 +25,8 @@ class TraversableSpec extends AnyFlatSpec with should.Matchers:
 
   private val edgeList = EdgeList[Int, String, EdgeType](
     Seq(
-      com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge("A", 1, 2),
-      com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge("B", 2, 3)
+      AttributedDirectedEdge("A", 1, 2),
+      AttributedDirectedEdge("B", 2, 3)
     )
   )
   private val target: VertexMap[Int] = VertexMap[Int].addEdges(edgeList.edges)
@@ -116,8 +116,8 @@ class TraversableSpec extends AnyFlatSpec with should.Matchers:
 
   it should "dfsAll visits all vertices in disconnected graph" in {
     val vm = VertexMap[Int]
-            .+(com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge("X", 1, 2))
-            .+(com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge("Y", 10, 11))
+            .+(AttributedDirectedEdge("X", 1, 2))
+            .+(AttributedDirectedEdge("Y", 10, 11))
     val visitor = JournaledVisitor.withQueueJournal[Int, Int]
     val result = vm.dfsAll(visitor)
     result.result.map(_._1).toSet shouldBe Set(1, 2, 10, 11)
@@ -165,9 +165,9 @@ class TraversableSpec extends AnyFlatSpec with should.Matchers:
 
   private def threeComponents: VertexMap[Int] =
     VertexMap[Int]
-            .+(com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge("a", 1, 2))
-            .+(com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge("b", 10, 11))
-            .+(com.phasmidsoftware.gryphon.adjunct.AttributedDirectedEdge("c", 20, 21))
+            .+(AttributedDirectedEdge("a", 1, 2))
+            .+(AttributedDirectedEdge("b", 10, 11))
+            .+(AttributedDirectedEdge("c", 20, 21))
 
   private def reachedFrom(sources: Iterable[Int]): Set[Int] =
     threeComponents.dfsFrom(JournaledVisitor.withQueueJournal[Int, Int])(sources).result.map(_._1).toSet

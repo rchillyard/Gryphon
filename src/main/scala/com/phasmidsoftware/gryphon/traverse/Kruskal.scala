@@ -4,7 +4,7 @@
 
 package com.phasmidsoftware.gryphon.traverse
 
-import com.phasmidsoftware.gryphon.adjunct.{Connectivity, UndirectedEdge, UndirectedGraph}
+import com.phasmidsoftware.gryphon.adjunct.{Connectivity, UndirectedGraph}
 import com.phasmidsoftware.gryphon.core.*
 
 /**

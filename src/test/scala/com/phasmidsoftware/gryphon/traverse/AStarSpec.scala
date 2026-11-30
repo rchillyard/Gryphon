@@ -4,8 +4,8 @@
 
 package com.phasmidsoftware.gryphon.traverse
 
-import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedGraph}
-import com.phasmidsoftware.gryphon.core.{Directed, EdgeType, TraversalResult, Triplet, Vertex}
+import com.phasmidsoftware.gryphon.adjunct.DirectedGraph
+import com.phasmidsoftware.gryphon.core.{AttributedDirectedEdge, Directed, EdgeType, TraversalResult, Triplet, Vertex}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import scala.util.{Random, Success}

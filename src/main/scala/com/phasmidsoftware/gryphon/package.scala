@@ -1,6 +1,5 @@
 package com.phasmidsoftware
 
-import com.phasmidsoftware.gryphon.adjunct.{OrderedEdge, UndirectedEdge}
 import com.phasmidsoftware.gryphon.core.*
 
 package object gryphon {

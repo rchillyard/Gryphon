@@ -2,10 +2,10 @@
  * Copyright (c) 2026. Phasmid Software
  */
 
-package com.phasmidsoftware.gryphon.traverse
+package com.phasmidsoftware.gryphon.core
 
 import com.phasmidsoftware.gryphon.adjunct.UndirectedGraph
-import com.phasmidsoftware.gryphon.core.{AttributedDirectedEdge, Connexions, DirectedEdge, EdgeType, Graph, Triplet, Undirected, Vertex}
+import com.phasmidsoftware.gryphon.traverse.ConnectedComponents
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import scala.util.{Random, Success}

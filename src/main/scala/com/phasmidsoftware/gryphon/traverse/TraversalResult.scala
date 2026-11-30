@@ -302,6 +302,67 @@ abstract class AbstractVertexTraversalResult[V, T](map: Map[V, T]) extends Trave
 }
 
 /**
+  * The operations shared by every vertex-keyed result whose values are '''edges''' -- that is, by
+  * every parent map this library produces.
+  *
+  * There are four, and they have the same shape:
+  *
+  *  - `Traversable.getConnexions` -> `Connexions`, the DFS tree (or forest);
+  *  - `ShortestPaths.dijkstra` and `aStar` -> the shortest-path tree;
+  *  - `ShortestPaths.acyclic` and `longestAcyclic` -> the same, over a DAG;
+  *  - `MST.prim` -> `MSTParentMap`, the spanning tree.
+  *
+  * Issue #76 was raised against `Connexions` alone, asking whether it should become a rooted tree
+  * rather than a parent map. It should not -- the parent map answers the two questions callers
+  * actually ask in O(1) and O(depth), and a downward structure answers both worse. But the
+  * '''reason''' it should not applies identically to the other three, so defining these here rather
+  * than on `Connexions` is what stops one of four identically-shaped results from being the only
+  * one that can walk downward.
+  *
+  * These are extensions rather than members because `T` is unconstrained on the class: a
+  * `VertexTraversalResult[V, Int]` is a perfectly good result and has no parent to speak of. The
+  * bound `T <: Edge[V, E]` is what selects the parent maps, and it is checked at the call site.
+  *
+  * [[forest]] is recomputed on each call, being an extension with nowhere to memoize. It is O(n),
+  * against a traversal that was already at least O(n log n), so one call is free -- but a caller
+  * walking downward repeatedly should bind it to a `val`. `Connexions` declares it as a `lazy val`
+  * instead, which takes precedence over this, since that is the type #76 is about.
+  */
+object AbstractVertexTraversalResult {
+
+  extension [V, E, T <: Edge[V, E]](result: AbstractVertexTraversalResult[V, T])
+
+    /**
+      * The vertex from which `v` was reached.
+      *
+      * @param v the vertex whose parent is wanted.
+      * @return `Some(parent)`, or `None` if `v` is a root or was not reached.
+      */
+    def parentOf(v: V): Option[V] =
+      result.vertexTraverse(v).map(e => RootedForest.parentOf(v, e))
+
+    /**
+      * The edges from `v` back towards its root, nearest first.
+      *
+      * O(depth), and it allocates nothing but the result: the parent map is already the right
+      * shape for this, which is the whole argument for leaving it alone.
+      *
+      * @param v the vertex to walk up from.
+      * @return the edges, ending with the one hanging off the root; empty if `v` is a root.
+      */
+    def pathTo(v: V): Seq[T] =
+      Iterator.unfold(v)(w => result.vertexTraverse(w).map(e => (e, RootedForest.parentOf(w, e)))).toSeq
+
+    /**
+      * The downward view: each vertex against what hangs below it.
+      *
+      * @return the forest, which is a tree exactly when the traversal had one root.
+      */
+    def forest: RootedForest[V, E] =
+      RootedForest.fromParentMap(result.keySet.flatMap(v => result.vertexTraverse(v).map(v -> _)).toMap)
+}
+
+/**
  * A case class representing the concrete implementation of edge traversal for a graph-like structure.
  *
  * This class enables the traversal of edges by providing a list of precomputed results of type `T`
@@ -530,8 +591,27 @@ object VertexTraversalResult {
  * vertex will be the same as the key vertex.
  * NOTE that not all edges will be followed and different random seeds will result in different results.
  *
- * CONSIDER returning a directed, rooted tree of DirectedEdge. See issue #76, which is
- * sequenced after #53 (how this is computed) and #67 (which tree you get).
+ * ==Why this stays a parent map (#76, settled)==
+ *
+ * The `CONSIDER` that stood here asked whether this should return a directed, rooted tree instead.
+ * It should not, and the reason is complexity rather than taste: the two things callers do with
+ * this result are "how did I reach `v`", which is O(1) on a parent map, and "the path from `v` back
+ * to the root", which is O(depth). Both are worse through a downward structure, and a graph
+ * traversal is already at least O(n log n), so there is nothing to be bought back elsewhere.
+ *
+ * What the `CONSIDER` identified correctly is that walking '''down''' meant inverting the map by
+ * hand. That is now [[forest]], derived rather than stored -- the same move
+ * `AbstractComponentResult.partition` makes, and for the same reason: two representations stored
+ * side by side can drift apart, and a derived one cannot.
+ *
+ * It is a '''forest''' and not a tree because this type is both. From `getConnexions` it has one
+ * root; inside `ConnectedResult` it is the union of one such map per component, so it has one root
+ * per component. See [[RootedForest]].
+ *
+ * The invariants the `CONSIDER` wanted to make structural -- one incoming edge per key, no cycles,
+ * root absent -- are still conventions here rather than types. That is deliberate: all four of this
+ * library's parent maps have them, so making them structural is a question about the result
+ * hierarchy (#71, #190) and not about this one type.
  *
  * @param connexions a map where each key is a vertex of type `V` and its value is a tuple `(V, V)`
  *                   representing the result associated with traversal from this vertex.
@@ -550,6 +630,17 @@ case class Connexions[V, E](connexions: Map[V, DirectedEdge[V, E]]) extends Abst
   // As in VertexTraversalResult: the concrete type, so `+` need not cast.
   def unit(map: Map[V, DirectedEdge[V, E]]): Connexions[V, E] =
     copy(connexions = map)
+
+  /**
+    * The downward view of this parent map: each vertex against what hangs below it (#76).
+    *
+    * A `lazy val` rather than the inherited extension, because this is the type #76 is about and
+    * the type most likely to be walked downward repeatedly -- `ConnectedResult` holds one of these
+    * for the whole graph. Deriving it is O(n), so re-deriving it inside a loop would be O(n^2).
+    *
+    * @return the forest, which is a tree exactly when this came from a single `getConnexions`.
+    */
+  lazy val forest: RootedForest[V, E] = RootedForest.fromParentMap(connexions)
 
   /**
    * Adds a connexion between the specified vertex and another vertex defined in the given `Connexion` instance.

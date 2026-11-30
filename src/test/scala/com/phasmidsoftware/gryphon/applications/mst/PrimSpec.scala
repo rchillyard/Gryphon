@@ -6,9 +6,8 @@ package com.phasmidsoftware.gryphon.applications.mst
 
 import com.phasmidsoftware.gryphon.adjunct.UndirectedGraph
 import com.phasmidsoftware.gryphon.adjunct.UndirectedGraph.triplesToTryGraph
-import com.phasmidsoftware.gryphon.core.{Edge, EdgeType, Triplet, Vertex}
+import com.phasmidsoftware.gryphon.core.{Edge, EdgeType, TraversalResult, Triplet, Vertex}
 import com.phasmidsoftware.gryphon.parse.GraphParser
-import com.phasmidsoftware.gryphon.core.TraversalResult
 import com.phasmidsoftware.gryphon.traverse.{MST, PrimTraversal}
 import com.phasmidsoftware.gryphon.util.{FP, TryUsing}
 import org.scalatest.flatspec.AnyFlatSpec

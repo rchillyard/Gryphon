@@ -3,7 +3,6 @@
  */
 
 package com.phasmidsoftware.gryphon.traverse
-import com.phasmidsoftware.gryphon.core.MSTEdgeList
 
 import com.phasmidsoftware.gryphon.adjunct.{Connectivity, UndirectedEdge, UndirectedGraph}
 import com.phasmidsoftware.gryphon.core.*

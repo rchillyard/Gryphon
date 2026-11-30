@@ -2,7 +2,6 @@ package com.phasmidsoftware.gryphon.adjunct
 
 import cats.kernel.Monoid
 import com.phasmidsoftware.gryphon.core.*
-import com.phasmidsoftware.gryphon.core.VertexTraversalResult
 import com.phasmidsoftware.gryphon.traverse.{ShortestPaths, TopologicalSort}
 import scala.util.{Random, Try}
 

@@ -3,7 +3,6 @@
  */
 
 package com.phasmidsoftware.gryphon.traverse
-import com.phasmidsoftware.gryphon.core.TraversalResult
 
 import com.phasmidsoftware.gryphon.adjunct.DirectedGraph
 import com.phasmidsoftware.gryphon.adjunct.DirectedGraph.triplesToTryGraph

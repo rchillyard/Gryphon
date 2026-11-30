@@ -1,8 +1,7 @@
 package com.phasmidsoftware.gryphon.traverse
-import com.phasmidsoftware.gryphon.core.{AbstractVertexTraversalResult, TraversalResult}
 
 import com.phasmidsoftware.gryphon.adjunct.DirectedGraph
-import com.phasmidsoftware.gryphon.core.{Cycle, GraphException}
+import com.phasmidsoftware.gryphon.core.{AbstractVertexTraversalResult, Cycle, GraphException, TraversalResult}
 import com.phasmidsoftware.visitor.core.{*, given}
 import scala.annotation.tailrec
 import scala.util.Random

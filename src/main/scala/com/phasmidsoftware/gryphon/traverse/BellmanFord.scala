@@ -3,11 +3,10 @@
  */
 
 package com.phasmidsoftware.gryphon.traverse
-import com.phasmidsoftware.gryphon.core.VertexTraversalResult
 
 import cats.kernel.Monoid
 import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedEdge, DirectedGraph}
-import com.phasmidsoftware.gryphon.core.{Cycle, GraphException}
+import com.phasmidsoftware.gryphon.core.{Cycle, GraphException, VertexTraversalResult}
 import scala.annotation.tailrec
 import scala.collection.immutable.Queue
 import scala.util.Random

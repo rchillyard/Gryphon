@@ -3,10 +3,9 @@
  */
 
 package com.phasmidsoftware.gryphon.traverse
-import com.phasmidsoftware.gryphon.core.Connexions
 
 import com.phasmidsoftware.gryphon.adjunct.{AttributedDirectedEdge, DirectedEdge, UndirectedGraph}
-import com.phasmidsoftware.gryphon.core.{EdgeType, Graph, Triplet, Undirected, Vertex}
+import com.phasmidsoftware.gryphon.core.{Connexions, EdgeType, Graph, Triplet, Undirected, Vertex}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import scala.util.{Random, Success}

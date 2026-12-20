@@ -185,7 +185,22 @@ public class WeightedGraph<V, E> extends Graph<V> {
      */
     public void addEdge(WeightedEdge<V, E> edge) {
         weightedEdges.add(edge);
+        snapshot = null;
         super.addEdge(edge);
+    }
+
+    /**
+     * Adds an isolated vertex to this graph.
+     *
+     * <p>As {@link Graph#addVertex}, and it also drops the cached edge snapshot, so the next
+     * algorithm call sees the vertex.</p>
+     *
+     * @param vertex the vertex to add.
+     */
+    @Override
+    public void addVertex(V vertex) {
+        snapshot = null;
+        super.addVertex(vertex);
     }
 
     /**
@@ -226,6 +241,22 @@ public class WeightedGraph<V, E> extends Graph<V> {
      */
     public List<WeightedEdge<V, E>> weightedEdges() {
         return Collections.unmodifiableList(weightedEdges);
+    }
+
+    /**
+     * The edges and vertices as they stand, with the Scala graphs built from them cached (#223).
+     *
+     * <p>This is what the algorithm façades pass to the bridge. Unlike {@link #weightedEdges()},
+     * which is a live view, it is a copy, and the same copy is returned until the graph is
+     * mutated, so an unchanged graph is turned into a Scala graph once rather than on every
+     * call.</p>
+     *
+     * @return the current snapshot.
+     */
+    WeightedEdgeSnapshot<V, E> edgeSnapshot() {
+        WeightedEdgeSnapshot<V, E> s = snapshot;
+        if (s == null) snapshot = s = new WeightedEdgeSnapshot<>(weightedEdges, vertices());
+        return s;
     }
 
     // -------------------------------------------------------------------------
@@ -272,4 +303,10 @@ public class WeightedGraph<V, E> extends Graph<V> {
      * preserving the {@code E} type parameter without casts.
      */
     private final List<WeightedEdge<V, E>> weightedEdges = new ArrayList<>();
+
+    /**
+     * The current {@link #edgeSnapshot()}, or null once the graph has been mutated since it was
+     * made.
+     */
+    private volatile WeightedEdgeSnapshot<V, E> snapshot = null;
 }

@@ -114,7 +114,7 @@ public class MinimumSpanningTree {
                     "MinimumSpanningTree.prim requires an undirected graph");
         return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
                 JavaFacadeBridge$.MODULE$.primDouble(
-                        graph.getScalaGraph(), (List) graph.weightedEdges(), start, random);
+                        graph.getScalaGraph(), (List) graph.edgeSnapshot(), start, random);
     }
 
     // -------------------------------------------------------------------------
@@ -172,7 +172,7 @@ public class MinimumSpanningTree {
             throw new IllegalStateException(
                     "MinimumSpanningTree.prim requires an undirected graph");
         return JavaFacadeBridge$.MODULE$.primCustom(
-                graph.getScalaGraph(), graph.weightedEdges(),
+                graph.getScalaGraph(), graph.edgeSnapshot(),
                 start, comparator, random);
     }
 
@@ -200,7 +200,7 @@ public class MinimumSpanningTree {
             throw new IllegalStateException(
                     "MinimumSpanningTree.kruskal requires an undirected graph");
         return (List<WeightedEdge<V, Double>>) (List<?>)
-                JavaFacadeBridge$.MODULE$.kruskalDouble((List) graph.weightedEdges());
+                JavaFacadeBridge$.MODULE$.kruskalDouble((List) graph.edgeSnapshot());
     }
 
     // -------------------------------------------------------------------------
@@ -229,7 +229,7 @@ public class MinimumSpanningTree {
             throw new IllegalStateException(
                     "MinimumSpanningTree.kruskal requires an undirected graph");
         return JavaFacadeBridge$.MODULE$.kruskalCustom(
-                graph.weightedEdges(), comparator);
+                graph.edgeSnapshot(), comparator);
     }
 
 
@@ -255,7 +255,7 @@ public class MinimumSpanningTree {
             throw new IllegalStateException(
                     "MinimumSpanningTree.boruvka requires an undirected graph");
         return (List<WeightedEdge<V, Double>>) (List<?>)
-                JavaFacadeBridge$.MODULE$.boruvkaDouble((List) graph.weightedEdges());
+                JavaFacadeBridge$.MODULE$.boruvkaDouble((List) graph.edgeSnapshot());
     }
 
     // -------------------------------------------------------------------------
@@ -283,7 +283,7 @@ public class MinimumSpanningTree {
             throw new IllegalStateException(
                     "MinimumSpanningTree.boruvka requires an undirected graph");
         return JavaFacadeBridge$.MODULE$.boruvkaCustom(
-                graph.weightedEdges(), comparator);
+                graph.edgeSnapshot(), comparator);
     }
 
     // Not instantiable

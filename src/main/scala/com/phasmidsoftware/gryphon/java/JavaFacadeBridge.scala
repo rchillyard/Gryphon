@@ -346,21 +346,48 @@ private[java] object JavaFacadeBridge:
   // Materialisation — typed weighted directed
   // ---------------------------------------------------------------------------
 
+  /**
+   * The directed Scala graph for `edges`.
+   *
+   * A façade passes its graph's [[WeightedEdgeSnapshot]], which builds this once and keeps it, so
+   * repeated calls on an unchanged graph do not rebuild it (#223). Any other list is built from
+   * each time, as before.
+   */
   private def materialiseWeighted[V, E](edges: JavaList[WeightedEdge[V, E]]): DirectedGraph[V, E] =
+    edges match
+      case s: WeightedEdgeSnapshot[V @unchecked, E @unchecked] =>
+        s.directedGraph(() => buildWeighted(s, s.vertices())).asInstanceOf[DirectedGraph[V, E]]
+      case _ =>
+        buildWeighted(edges, JavaCollections.emptySet[V]())
+
+  /**
+   * Build a directed Scala graph from `edges`, with any of `vertices` the edges leave out, as
+   * `materialise` does for unweighted graphs.
+   */
+  private def buildWeighted[V, E](edges: JavaList[WeightedEdge[V, E]], vertices: java.util.Set[V]): DirectedGraph[V, E] =
     val vm = edges.asScala.foldLeft(VertexMap[V]) { (vm, e) =>
       vm + AttributedDirectedEdge(e.attribute, e.from, e.to)
     }
-    DirectedGraph[V, E](vm)
+    DirectedGraph[V, E](withIsolatedVertices(vm, vertices))
 
   // ---------------------------------------------------------------------------
   // Materialisation — typed weighted undirected
   // ---------------------------------------------------------------------------
 
+  /** As [[materialiseWeighted]], for an undirected graph. */
   private def materialiseWeightedUndirected[V, E](edges: JavaList[WeightedEdge[V, E]]): UndirectedGraph[V, E] =
+    edges match
+      case s: WeightedEdgeSnapshot[V @unchecked, E @unchecked] =>
+        s.undirectedGraph(() => buildWeightedUndirected(s, s.vertices())).asInstanceOf[UndirectedGraph[V, E]]
+      case _ =>
+        buildWeightedUndirected(edges, JavaCollections.emptySet[V]())
+
+  /** As [[buildWeighted]], for an undirected graph. */
+  private def buildWeightedUndirected[V, E](edges: JavaList[WeightedEdge[V, E]], vertices: java.util.Set[V]): UndirectedGraph[V, E] =
     val vm = edges.asScala.foldLeft(VertexMap[V]) { (vm, e) =>
       vm + UndirectedEdge(e.attribute, e.from, e.to)
     }
-    UndirectedGraph[V, E](vm)
+    UndirectedGraph[V, E](withIsolatedVertices(vm, vertices))
 
   // ---------------------------------------------------------------------------
   // Dijkstra — Option 1: Double weights

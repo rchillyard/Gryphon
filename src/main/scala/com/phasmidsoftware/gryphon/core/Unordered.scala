@@ -189,6 +189,8 @@ abstract class AbstractUnordered[+T](elements: IterableOnce[T]) extends Unordere
    * @tparam U a supertype of T
    */
   def +[U >: T](u: U): Unordered[U] =
+    // This default rebuilds the whole collection: O(n) each, so n additions cost O(n²). Both
+    // subclasses override it to add one element (#224); it remains for any other subclass.
     unit(elements.iterator.toSeq :+ u)
 
   /**
@@ -246,6 +248,16 @@ case class Unordered_Bag[+T](elements: Bag[T]) extends AbstractUnordered[T](elem
   def unit[U >: T](elements: Seq[U]): Unordered[U] =
     copy(elements = Bag.create(elements *))
 
+  /**
+   * Adds one element, in effectively constant time: the bag appends rather than being rebuilt (#224).
+   *
+   * @param u the element to be added
+   * @tparam U a supertype of T
+   * @return a new `Unordered_Bag` with `u` added after the existing elements
+   */
+  override def +[U >: T](u: U): Unordered[U] =
+    copy(elements = elements + u)
+
 /**
  * Companion object for the `Unordered_Bag` class providing factory methods to create instances of `Unordered`
  * with unordered collections of elements.
@@ -270,7 +282,7 @@ object Unordered_Bag {
    * @return an `Unordered` collection containing the elements from the input sequence
    */
   def apply[X](xs: Seq[X]): Unordered_Bag[X] =
-    Unordered_Bag(ListBag[X](xs))
+    Unordered_Bag(ListBag[X](xs.toVector))
 
   /**
    * Creates an instance of `Unordered` containing the provided elements.
@@ -327,6 +339,22 @@ case class Unordered_Set[T](elements: Set[T]) extends AbstractUnordered[T](eleme
    * @return a new `Unordered` instance containing the specified elements.
    */
   def unit[U >: T](elements: Seq[U]): Unordered[U] = copy(elements = Set(elements *))
+
+  /**
+   * Adds one element to the set, in effectively constant time, rather than rebuilding it (#224).
+   *
+   * Every edge added to a graph comes through here, so the rebuild made a vertex of degree d cost
+   * O(d²) to build.
+   *
+   * @param u the element to be added
+   * @tparam U a supertype of T
+   * @return a new `Unordered_Set` containing `u` as well as the existing elements
+   */
+  override def +[U >: T](u: U): Unordered[U] =
+    // toSet[U] on an immutable Set is a widening view of the same set, not a copy, so this is one
+    // hash-trie insertion. It is sound for the reason given at contains: a Set[T] read as a Set[U]
+    // only ever hands out Ts.
+    copy(elements = elements.toSet[U] + u)
 
 /**
  * A companion object for `Unordered_Set`, providing factory methods to create instances of

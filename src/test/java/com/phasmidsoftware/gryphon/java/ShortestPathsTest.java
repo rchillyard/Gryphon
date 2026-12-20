@@ -137,7 +137,8 @@ public class ShortestPathsTest {
         assertEquals(START, path.get(0));
         assertEquals(GOAL, path.get(path.size() - 1));
         for (int i = 1; i < path.size(); i++) {
-            int u = path.get(i - 1), v = path.get(i);
+            int u = path.get(i - 1);
+            int v = path.get(i);
             assertEquals(1, Math.abs(row(u) - row(v)) + Math.abs(col(u) - col(v)),
                     "not a grid step: " + u + " -> " + v);
         }
@@ -269,7 +270,8 @@ public class ShortestPathsTest {
         for (int r = 0; r < N; r++)
             for (int c = 0; c < N; c++)
                 for (int[] step : steps) {
-                    int nr = r + step[0], nc = c + step[1];
+                    int nr = r + step[0];
+                    int nc = c + step[1];
                     if (nr >= 0 && nr < N && nc >= 0 && nc < N)
                         g.addEdge(new WeightedEdge<>(vertex(r, c), vertex(nr, nc), enterCost(vertex(nr, nc))));
                 }

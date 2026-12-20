@@ -120,7 +120,9 @@ abstract class AbstractBag[+X](xs: Seq[X]) extends Bag[X] {
    *         and the newly added element.
    */
   def +[Y >: X](y: Y): Bag[Y] =
-    unit(xs :+ y)
+    // A Vector appends in effectively constant time and keeps insertion order, which iterator
+    // promises; a List would make every addition linear (#224). toVector is free on a Vector.
+    unit(xs.toVector :+ y)
 
   /**
    * Creates a new `Bag` containing the elements from the provided sequence.
@@ -172,7 +174,7 @@ object Bag {
    * @return an empty `Bag` of type `Bag[X]`.
    */
   def empty[X]: Bag[X] =
-    ListBag(Seq.empty)
+    ListBag(Vector.empty)
 
   /**
    * Creates a new `Bag` instance populated with the specified elements.
@@ -182,5 +184,5 @@ object Bag {
    * @return a new `Bag[X]` instance containing the provided elements.
    */
   def create[X](xs: X*): Bag[X] =
-    ListBag(xs)
+    ListBag(xs.toVector)
 }

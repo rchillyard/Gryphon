@@ -612,13 +612,29 @@ public class ShortestPaths {
      * stable for one graph object and arbitrary across them, and there is no {@code Random}
      * overload because one could not settle it.</p>
      *
+     * <p><b>The comparator is the ordering the relaxation keeps candidates by</b>, so a reversed
+     * comparator computes <em>longest</em> paths. That is supported, not incidental: it is
+     * exactly what {@code longestAcyclic} does, and a test holds the two together (#204).</p>
+     *
+     * <pre>{@code
+     * Map<V, WeightedEdge<V, Double>> longest =
+     *     ShortestPaths.acyclic(g, start, Double::sum, 0.0,
+     *                           Comparator.<Double>naturalOrder().reversed());
+     * }</pre>
+     *
+     * <p>Reversal rather than negation is the mechanism because {@code E} carries only a
+     * combining operation, a zero and an ordering. None of those offers negation, and demanding
+     * one would narrow the attribute type for every caller. For {@code Double} weights,
+     * {@link #longestAcyclic(WeightedGraph, Object)} saves restating addition and zero.</p>
+     *
      * @param <V>        the vertex type.
      * @param <E>        the edge attribute type.
      * @param graph      a directed acyclic {@code WeightedGraph<V, E>}.
      * @param start      the source vertex.
      * @param combine    accumulates two costs into one.
      * @param zero       the identity element for {@code combine}.
-     * @param comparator orders costs.
+     * @param comparator orders costs: the ordering relaxation keeps candidates by, so reversing
+     *                   it computes longest paths.
      * @return the SPT; the start vertex is absent.
      * @throws IllegalStateException    if {@code graph} is undirected.
      * @throws IllegalArgumentException if {@code graph} contains a cycle.
@@ -686,6 +702,10 @@ public class ShortestPaths {
      *
      * <p>The reproducible form, exactly as for {@link #acyclic(WeightedGraph, Object, java.util.List)}.</p>
      *
+     * <p>As on {@link #acyclic(WeightedGraph, Object, BinaryOperator, Object, Comparator)}, the
+     * comparator is the relaxation ordering, and reversing it computes longest paths; for
+     * {@code Double} weights see {@link #longestAcyclic(WeightedGraph, Object, java.util.List)}.</p>
+     *
      * @param <V>        the vertex type.
      * @param <E>        the edge attribute type.
      * @param graph      a directed acyclic {@code WeightedGraph<V, E>}.
@@ -693,7 +713,8 @@ public class ShortestPaths {
      * @param order      a topological order of {@code graph}, which is validated.
      * @param combine    accumulates two costs into one.
      * @param zero       the identity element for {@code combine}.
-     * @param comparator orders costs.
+     * @param comparator orders costs: the ordering relaxation keeps candidates by, so reversing
+     *                   it computes longest paths.
      * @return the SPT; the start vertex is absent.
      * @throws IllegalStateException    if {@code graph} is undirected.
      * @throws IllegalArgumentException if {@code order} is not a topological order of
@@ -709,6 +730,64 @@ public class ShortestPaths {
         requireDirected(graph, "acyclic");
         return JavaFacadeBridge$.MODULE$.acyclicShortestPathsCustom(
                 graph.weightedEdges(), start, order, combine, zero, comparator);
+    }
+
+    /**
+     * Longest paths from {@code start} in a directed acyclic graph whose edges carry
+     * {@code Double} weights.
+     *
+     * <p>This is {@link #acyclic(WeightedGraph, Object)} with the relaxation ordering reversed
+     * and nothing else changed, so it is linear in the size of the graph, and any weights,
+     * negative included, are allowed. Longest paths are NP-hard in general graphs; in a DAG they
+     * are this easy, which is what makes a DAG the right model for scheduling (the critical
+     * path) and for dynamic programmes such as knapsack.</p>
+     *
+     * <p>The reproducibility note on {@link #acyclic(WeightedGraph, Object)} applies unchanged:
+     * the costs are invariant, which of several equal-cost paths is reported is stable for one
+     * graph object and arbitrary across them, and
+     * {@link #longestAcyclic(WeightedGraph, Object, java.util.List)} is the way to pin it.</p>
+     *
+     * @param <V>   the vertex type.
+     * @param graph a directed acyclic {@code WeightedGraph<V, Double>}.
+     * @param start the source vertex.
+     * @return the longest-path tree as {@code Map<V, WeightedEdge<V, Double>>}: for each vertex
+     *         reachable from {@code start}, the last edge on a longest path to it. The start
+     *         vertex is absent.
+     * @throws IllegalStateException    if {@code graph} is undirected.
+     * @throws IllegalArgumentException if {@code graph} contains a cycle.
+     */
+    @SuppressWarnings("unchecked")
+    public static <V> Map<V, WeightedEdge<V, Double>> longestAcyclic(
+            WeightedGraph<V, Double> graph,
+            V start) {
+        requireDirected(graph, "longestAcyclic");
+        return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
+                JavaFacadeBridge$.MODULE$.longestAcyclicDouble(
+                        (List) graph.weightedEdges(), start);
+    }
+
+    /**
+     * Longest paths, relaxing in the topological order you supply: the reproducible form, exactly
+     * as {@link #acyclic(WeightedGraph, Object, java.util.List)} is for shortest paths.
+     *
+     * @param <V>   the vertex type.
+     * @param graph a directed acyclic {@code WeightedGraph<V, Double>}.
+     * @param start the source vertex.
+     * @param order a topological order of {@code graph}, which is validated.
+     * @return the longest-path tree; the start vertex is absent.
+     * @throws IllegalStateException    if {@code graph} is undirected.
+     * @throws IllegalArgumentException if {@code order} is not a topological order of
+     *                                  {@code graph}.
+     */
+    @SuppressWarnings("unchecked")
+    public static <V> Map<V, WeightedEdge<V, Double>> longestAcyclic(
+            WeightedGraph<V, Double> graph,
+            V start,
+            List<V> order) {
+        requireDirected(graph, "longestAcyclic");
+        return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
+                JavaFacadeBridge$.MODULE$.longestAcyclicDouble(
+                        (List) graph.weightedEdges(), start, order);
     }
 
     // -------------------------------------------------------------------------

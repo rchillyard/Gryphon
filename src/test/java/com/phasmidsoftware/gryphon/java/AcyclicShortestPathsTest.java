@@ -6,6 +6,8 @@ package com.phasmidsoftware.gryphon.java;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -103,5 +105,74 @@ public class AcyclicShortestPathsTest {
         assertEquals(spt1.keySet(), spt3.keySet());
         for (int v : spt1.keySet())
             assertEquals(spt1.get(v).from(), spt3.get(v).from(), "from mismatch at " + v);
+    }
+
+    // ---------------------------------------------------------------------
+    // Longest paths (#204)
+    // ---------------------------------------------------------------------
+
+    /**
+     * The diamond's longest path to 3 is through 2 (cost 10) and its shortest through 1 (cost 7).
+     * This is the test that fails if a refactor ever drops the reversal: longestAcyclic would
+     * then quietly agree with acyclic.
+     */
+    @Test
+    void longestAcyclic_disagrees_with_acyclic_where_longest_and_shortest_differ() {
+        WeightedGraph<Integer, Double> g = buildDiamond();
+
+        Map<Integer, WeightedEdge<Integer, Double>> shortest = ShortestPaths.acyclic(g, 0);
+        Map<Integer, WeightedEdge<Integer, Double>> longest = ShortestPaths.longestAcyclic(g, 0);
+
+        assertEquals(1, shortest.get(3).from());
+        assertEquals(2, longest.get(3).from(), "the longest path to 3 is 0 -> 2 -> 3, cost 10");
+        assertEquals(shortest.keySet(), longest.keySet());
+        assertFalse(longest.containsKey(0));
+    }
+
+    /**
+     * The documented route: the custom overload with the comparator reversed. This is what turns
+     * the snippet in the Javadoc into a promise.
+     */
+    @Test
+    void reversed_comparator_agrees_with_longestAcyclic() {
+        WeightedGraph<Integer, Double> g = buildDiamond();
+
+        Map<Integer, WeightedEdge<Integer, Double>> viaLongest = ShortestPaths.longestAcyclic(g, 0);
+        Map<Integer, WeightedEdge<Integer, Double>> viaReversed =
+                ShortestPaths.acyclic(g, 0, Double::sum, 0.0, Comparator.<Double>naturalOrder().reversed());
+
+        assertEquals(viaLongest.keySet(), viaReversed.keySet());
+        for (int v : viaLongest.keySet())
+            assertEquals(viaLongest.get(v).from(), viaReversed.get(v).from(), "from mismatch at " + v);
+    }
+
+    @Test
+    void longestAcyclic_with_an_order_agrees_with_the_cached_form() {
+        WeightedGraph<Integer, Double> g = buildDiamond();
+        List<Integer> order = TopologicalSort.sort(g).orElseThrow();
+
+        Map<Integer, WeightedEdge<Integer, Double>> cached = ShortestPaths.longestAcyclic(g, 0);
+        Map<Integer, WeightedEdge<Integer, Double>> ordered = ShortestPaths.longestAcyclic(g, 0, order);
+
+        assertEquals(cached.keySet(), ordered.keySet());
+        for (int v : cached.keySet())
+            assertEquals(cached.get(v).from(), ordered.get(v).from(), "from mismatch at " + v);
+    }
+
+    @Test
+    void longestAcyclic_rejects_a_cyclic_graph() {
+        WeightedGraph<Integer, Double> g = WeightedGraph.directedWeighted();
+        g.addEdge(new WeightedEdge<>(0, 1, 1.0));
+        g.addEdge(new WeightedEdge<>(1, 2, 1.0));
+        g.addEdge(new WeightedEdge<>(2, 0, 1.0));
+
+        assertThrows(IllegalArgumentException.class, () -> ShortestPaths.longestAcyclic(g, 0));
+    }
+
+    @Test
+    void longestAcyclic_undirected_throws() {
+        WeightedGraph<Integer, Double> g = WeightedGraph.undirectedWeighted();
+        g.addEdge(new WeightedEdge<>(0, 1, 1.0));
+        assertThrows(IllegalStateException.class, () -> ShortestPaths.longestAcyclic(g, 0));
     }
 }

@@ -35,7 +35,7 @@ case class RandomIterator[T](private val iterable: Iterable[T])(implicit random:
    * @return true if there are more elements to iterate through, false otherwise.
    */
   def hasNext: Boolean =
-    remaining.nonEmpty
+    remaining.hasNext
 
   /**
    * Returns the next randomly selected element. O(1).
@@ -46,13 +46,7 @@ case class RandomIterator[T](private val iterable: Iterable[T])(implicit random:
    * @throws NoSuchElementException if the collection is empty.
    */
   def next(): T =
-    if remaining.isEmpty then throw new NoSuchElementException("RandomIterator.next on an exhausted iterator")
-    val i = random.nextInt(remaining.size)
-    val last = remaining.size - 1
-    val t = remaining(i)
-    remaining(i) = remaining(last)
-    remaining.dropRightInPlace(1)
-    t
+    remaining.next()
 
   // Burn the first value, to avoid an initial bias in the sequence.
   //
@@ -67,11 +61,39 @@ case class RandomIterator[T](private val iterable: Iterable[T])(implicit random:
   // discarded draw is enough, and it matters here because nearby seeds are a normal thing to use.
   random.nextLong(): Unit
 
-  // The elements not yet returned, in no particular order: positions are reused as `next` swaps
-  // the last element into each gap. An ArrayBuffer, so that both the indexed read and dropping
-  // the last slot are O(1).
-  private val remaining: mutable.ArrayBuffer[T] =
-    mutable.ArrayBuffer.from(iterable)
+  // Constructed after the burn above, so the first draw it makes is the second from `random`.
+  private val remaining: RandomArrayIterator[T] = RandomArrayIterator(mutable.ArrayBuffer.from(iterable))
+}
+
+/**
+ * The shuffle itself: an iterator that returns the elements of a buffer in random order.
+ *
+ * Each call to `next()` selects one of the remaining elements uniformly at random, moves the
+ * last element into its slot, drops the last slot, and returns the selected element. Both the
+ * indexed read and dropping the last slot are O(1) on an `ArrayBuffer`, which is why it is one.
+ * The removal strategy does not preserve the order of the supplied buffer.
+ *
+ * The supplied buffer is mutated in place and is exhausted as iteration proceeds, so it must
+ * not be shared. `RandomIterator` gives it a fresh copy.
+ *
+ * Private to `util`: callers want `RandomIterator`, which owns the copy and burns the first draw.
+ *
+ * @param buffer the elements not yet returned, in no particular order.
+ * @param random the generator each selection is drawn from.
+ * @tparam T the element type.
+ */
+private[util] class RandomArrayIterator[T](buffer: mutable.ArrayBuffer[T])(using random: Random) extends Iterator[T] {
+  def hasNext: Boolean = buffer.nonEmpty
+
+  def next(): T = {
+    if buffer.isEmpty then throw new NoSuchElementException("RandomIterator.next on an exhausted iterator")
+    val i = random.nextInt(buffer.size)
+    val last = buffer.size - 1
+    val t = buffer(i)
+    buffer(i) = buffer(last)
+    buffer.dropRightInPlace(1)
+    t
+  }
 }
 
 /**

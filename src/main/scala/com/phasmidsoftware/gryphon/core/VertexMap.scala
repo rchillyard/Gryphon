@@ -60,7 +60,16 @@ case class VertexMap[V](map: Map[V, Vertex[V]]) extends Traversable[V]:
    * @return an iterator over the adjacencies of the given vertex that satisfy the predicate.
    */
   def filteredAdjacencies(predicate: Adjacency[V] => Boolean)(v: V)(using random: Random): Iterator[Adjacency[V]] =
-    map(v).adjacencies.filter(predicate).randomIterator
+    // Shuffle, then filter the iterator lazily. Until #214 this was `filter(predicate)` first,
+    // which copies the adjacencies into a Seq and hashes every one into a new Set -- once per
+    // vertex visited, in every traversal, and in practice always with `_ => true`, so the new
+    // Set was a copy of the old. At 64k vertices and mean out-degree 16 that rebuild was 5% of
+    // Dijkstra's time, three times the shuffle itself.
+    //
+    // The order is unchanged for a predicate that accepts everything. For one that rejects some
+    // adjacencies, the shuffle now draws over all of them rather than over the survivors, so
+    // the order a given seed produces can differ from before.
+    map(v).adjacencies.randomIterator.filter(predicate)
 
   /**
    * Provides a `GraphNeighbours[V]` instance derived from the `graphNeighbours` method.

@@ -117,8 +117,8 @@ All four entry points use `withQueueJournalAndCameFrom` or
 |-----------|--------------|-------------|---------------|------------|
 | DFS | `Stack` (List) | `Traversal.dfs` | none | no-op |
 | BFS | `Queue` | `Traversal.bfs` | none | no-op |
-| Dijkstra | `IndexedPrioQueue[(E,V)]` | `Traversal.bestFirstWeighted` | cumulative path cost | `decreaseKey` |
-| Prim | `IndexedPrioQueue[(E,V)]` | `Traversal.bestFirstWeighted` | edge weight only | `decreaseKey` |
+| Dijkstra | `IndexedPrioQueue[(E,V)]`, keyed by vertex | `Traversal.bestFirstWeighted` | cumulative path cost | predecessor bookkeeping |
+| Prim | `IndexedPrioQueue[(E,V)]`, keyed by vertex | `Traversal.bestFirstWeighted` | edge weight only | predecessor bookkeeping |
 | Kruskal | none (sort) | `Kruskal.mst` | edge weight (sort key) | n/a |
 | Borůvka | none (rounds) | `Boruvka.mst` | edge weight (min per component) | n/a |
 
@@ -181,7 +181,7 @@ and `UndirectedEdge` — throwing `GraphException` on properly bidirectional gra
 
 | File | Description |
 |------|-------------|
-| `PrioQueue.scala` | `BinaryHeap` (pure), `PrioQueue` (duplicates OK), `IndexedPrioQueue` (indexed, `decreaseKey`) |
+| `PrioQueue.scala` | `BinaryHeap` (pure), `PrioQueue` (duplicates OK), `IndexedPrioQueue` (one entry per node, by `NodeIdentity`) |
 | `Behaviours.scala` | `Zero`, `Monoid`, `Evaluable`, `Neighbours`, `VisitedSet`, `Frontier`, `CostUpdate`; all given instances |
 | `Visitor.scala` | `Visitor` trait (with `discover`); `JournaledVisitor` with optional `CameFromJournal` |
 | `Journal.scala` | `Appendable`, `Journal`, `ListJournal`, `QueueJournal`, `CameFromJournal` |
@@ -284,7 +284,7 @@ com.phasmidsoftware.gryphon
 com.phasmidsoftware.visitor.core
                  — Traversal, BinaryHeap, PrioQueue, IndexedPrioQueue,
                    Frontier, CostUpdate, Evaluable, Neighbours, VisitedSet,
-                   TupleVisitedSet, Visitor, JournaledVisitor, Journal,
+                   NodeIdentity, Visitor, JournaledVisitor, Journal,
                    ListJournal, QueueJournal, CameFromJournal, DfsOrder,
                    Zero, Monoid, Tracer
 ```

@@ -28,6 +28,11 @@ import scala.util.Random
  * climbs with `n` is the shape #164 had, and is the thing to look for. The absolute figures
  * depend on the machine; the ratios between rows do not, much.
  *
+ * Beside each Gryphon figure it reports the median time of `ArrayDijkstra` on the same graph, a
+ * plain array-and-mutation implementation of the kind a Java student writes, and the ratio of
+ * the two. The ratio is what Gryphon's abstractions cost, and its target is 1. Before timing,
+ * the two are checked to find the same distances to the same vertices.
+ *
  * It also reports how many vertices the run reached. A random digraph at low out-degree is not
  * strongly connected, so a run from a vertex that reaches only a handful of others would be
  * timing almost nothing. The start vertex is therefore the tail of the first edge, so it is
@@ -67,8 +72,9 @@ import scala.util.Random
  * this class in IntelliJ with its profiler and `BENCH_PROFILE` in the run configuration; leave
  * `BENCH_JFR` unset then, since IntelliJ's profiler is itself a JFR or async-profiler session.
  *
- * Nothing here is asserted except that every run reached the same vertices, which is a check that
- * the timed runs did the same work, not a performance claim. See `src/bench/README.md`.
+ * Nothing here is asserted except that every run reached the same vertices, and that the
+ * baseline agrees with Gryphon: checks that the timings compare like with like, not performance
+ * claims. See `src/bench/README.md`.
  */
 class DijkstraBench extends AnyFlatSpec with should.Matchers:
 
@@ -115,20 +121,57 @@ class DijkstraBench extends AnyFlatSpec with should.Matchers:
     // cancel rather than assume: assume prefixes its message with the failed condition, which
     // here reads as "0 was not greater than 0" -- true, and no help to anyone.
     if profileSeconds > 0 then cancel("BENCH_PROFILE is set, so the profiling loop runs instead")
-    info(f"${"n"}%7s ${"d"}%3s ${"order"}%7s ${"edges"}%9s ${"reached"}%8s ${"gen ms"}%8s ${"median ms"}%10s ${"min ms"}%9s ${"ns/(m lg n)"}%12s")
+    info(f"${"n"}%7s ${"d"}%3s ${"order"}%7s ${"edges"}%9s ${"reached"}%8s ${"gen ms"}%8s ${"median ms"}%10s ${"min ms"}%9s ${"ns/(m lg n)"}%12s ${"array ms"}%9s ${"ratio"}%6s")
     for d <- degrees; n <- sizes do
       val (g, genNs) = graph(n, d)
       val m = g.edges.size
       val s = start(g)
-      for _ <- 1 to warmup do run(g, s)
-      val runs = (1 to reps).map(_ => run(g, s))
+      val csr = ArrayDijkstra.csr(g, n)
+      agreeOnDistances(g, csr, s)
+      for _ <- 1 to warmup do
+        run(g, s)
+        runArray(csr, s)
+      // Interleaved, so that a slow patch on the machine hits both sides rather than one.
+      val (runs, arrayTimes) = (1 to reps).map(_ => (run(g, s), runArray(csr, s))).unzip
       val reached = runs.map(_._2).distinct
       reached.size shouldBe 1
       val times = runs.map(_._1).sorted
       val median = times(times.size / 2)
+      val arrayMedian = arrayTimes.sorted.apply(arrayTimes.size / 2)
       val perEdge = median.toDouble / (m * (math.log(n) / math.log(2)))
-      info(f"$n%7d $d%3d ${g.order}%7d $m%9d ${reached.head}%8d ${ms(genNs)}%8.0f ${ms(median)}%10.1f ${ms(times.head)}%9.1f $perEdge%12.1f")
+      val ratio = median.toDouble / arrayMedian
+      info(f"$n%7d $d%3d ${g.order}%7d $m%9d ${reached.head}%8d ${ms(genNs)}%8.0f ${ms(median)}%10.1f ${ms(times.head)}%9.1f $perEdge%12.1f ${ms(arrayMedian)}%9.2f $ratio%6.1f")
   }
+
+  /** One baseline run, in nanoseconds. */
+  private def runArray(csr: ArrayDijkstra.Csr, s: Int): Long =
+    val t0 = System.nanoTime()
+    val _ = ArrayDijkstra.distances(csr, s)
+    System.nanoTime() - t0
+
+  /**
+   * Checks, once per graph and untimed, that the baseline and Gryphon find the same shortest
+   * distances to the same vertices. A baseline that was fast because it was wrong would make
+   * every ratio in the table a lie, so this is the one assertion that earns its place here.
+   *
+   * Distances rather than trees: with equal-cost paths two correct searches may pick different
+   * parents. The weights are continuous, so ties are vanishingly rare, but the check does not
+   * depend on that. Gryphon's result is a parent map, so its distances are summed back along it.
+   */
+  private def agreeOnDistances(g: DirectedGraph[Int, Double], csr: ArrayDijkstra.Csr, s: Int): Unit =
+    val result = ShortestPaths.dijkstra[Int, Double](g, s)
+    val expected = ArrayDijkstra.distances(csr, s)
+    val memo = scala.collection.mutable.Map(s -> 0.0)
+
+    def distance(v: Int): Double =
+      memo.getOrElseUpdate(v, result.vertexTraverse(v) match
+        case Some(e) => distance(e.white) + e.attribute
+        case None => Double.PositiveInfinity)
+
+    val reachedByArray = expected.indices.filter(v => v != s && expected(v) < Double.PositiveInfinity).toSet
+    (result.keySet - s) shouldBe reachedByArray
+    for v <- reachedByArray do
+      distance(v) shouldBe expected(v) +- (1e-9 * math.max(1.0, expected(v)))
 
   it should "run in a loop for a profiler, when bench.profile is set" in {
     if profileSeconds <= 0 then cancel("set BENCH_PROFILE to a number of seconds to run the profiling loop")

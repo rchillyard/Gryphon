@@ -72,6 +72,15 @@ then the median and minimum of several timed runs, and the median over `m log2 n
 column should stay roughly flat for an `O((n + m) log n)` Dijkstra; one that climbs with `n` is
 the shape #164 had. The full default sweep takes about two minutes.
 
+Beside each row it times `ArrayDijkstra` on the same graph and prints the ratio. That is a
+deliberately un-idiomatic baseline: compressed sparse row arrays, an indexed binary heap with
+`decreaseKey`, primitives and mutation throughout, the program a competent Java student writes.
+The ratio is therefore what Gryphon's abstractions cost on that graph, and its target is 1.
+Before timing, the spec checks that the two find the same distances to the same vertices, so a
+ratio can never come from a baseline that is fast because it is wrong. `ArrayDijkstra` is a
+yardstick and not a library algorithm: it handles `Int` vertices from 0 and `Double` weights
+only, and it must not migrate to `src/main`.
+
 Settings are environment variables, because Bench forks its JVM and `sbt -D...` does not reach
 it: `BENCH_SIZES`, `BENCH_DEGREES`, `BENCH_WARMUP`, `BENCH_REPS`.
 

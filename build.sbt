@@ -1,6 +1,9 @@
 // Gryphon project build file.
 
-ThisBuild / version := "1.16.0"
+// The post-release has THREE steps, and this is the one that was missed at 1.16.0 (#206): bump to
+// the next patch here, move previousRelease below, and delete that release's MiMa filters. The two
+// below are documented at length; this one was not documented at all, which is how it was skipped.
+ThisBuild / version := "1.16.1"
 
 ThisBuild / organization := "com.phasmidsoftware"
 

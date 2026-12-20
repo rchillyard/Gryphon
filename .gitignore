@@ -8,3 +8,6 @@ test.txt
 SN_CYSE7200_Final_Part_3.sc
 
 circleCIconfig
+
+# Flight Recorder output from DijkstraBench (BENCH_JFR), #208
+*.jfr

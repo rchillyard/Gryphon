@@ -63,3 +63,25 @@ plausible-looking graph.
 `Random` is an explicit parameter with **no default**, deliberately: #131 was exactly a
 `using random: Random = Random()` falling silently to its default where the caller believed they
 had pinned a seed.
+
+## `DijkstraBench`
+
+`sbt "Bench/testOnly *DijkstraBench"` times `ShortestPaths.dijkstra` on `RandomGraph.directed`
+graphs over a sweep of `n` (default 1k to 64k) at mean out-degrees 4 and 16: warm-up runs first,
+then the median and minimum of several timed runs, and the median over `m log2 n`. That last
+column should stay roughly flat for an `O((n + m) log n)` Dijkstra; one that climbs with `n` is
+the shape #164 had. The full default sweep takes about two minutes.
+
+Settings are environment variables, because Bench forks its JVM and `sbt -D...` does not reach
+it: `BENCH_SIZES`, `BENCH_DEGREES`, `BENCH_WARMUP`, `BENCH_REPS`.
+
+**To profile it**, set `BENCH_PROFILE` to a number of seconds: the sweep is replaced by one graph
+on which Dijkstra runs in a loop, after generation and warm-up, so the profile is Dijkstra alone.
+Add `BENCH_JFR` and the spec records that loop with Flight Recorder itself:
+
+```bash
+BENCH_PROFILE=30 BENCH_SIZES=64000 BENCH_JFR=dijkstra.jfr sbt "Bench/testOnly *DijkstraBench"
+```
+
+Open the `.jfr` in IntelliJ or JDK Mission Control. Or run the class under IntelliJ's profiler
+with `BENCH_PROFILE` in the run configuration, and `BENCH_JFR` unset.

@@ -182,7 +182,7 @@ object BFSTraversal:
  * Abstract base class for weighted graph traversals using a tuple `(E, V)` frontier.
  *
  * Encapsulates the shared structure of Dijkstra and Prim: both use an
- * `IndexedPrioQueue[(E, V)]` frontier, `CostUpdate` with `decreaseKey`, and
+ * `IndexedPrioQueue[(E, V)]` frontier keyed by vertex, a bookkeeping `CostUpdate`, and
  * mutable `pred`/`bestCost` maps owned exclusively by `CostUpdate`.
  *
  * The context bound is `E: {Monoid, Ordering}` — both algorithms need a seed
@@ -246,8 +246,8 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
    * here rather than literals in `run`.
    *
    * An override must agree with `Ordering[E]` about which of two entries for the SAME vertex is
-   * better, because `CostUpdate` decides improvements by `Ordering[E]` and then calls
-   * `decreaseKey` on this queue. A* satisfies that: `h(v)` is constant for a given `v`, so a
+   * better, because `CostUpdate` records an improvement, by `Ordering[E]`, for the same offer the
+   * queue lowers its entry for, by this ordering. A* satisfies that: `h(v)` is constant for a given `v`, so a
    * decrease in `g` is a decrease in `g + h(v)`.
    */
   protected def frontierOrdering: Ordering[(E, V)] = Ordering.by(_._1)
@@ -267,8 +267,8 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
     val zero = summon[Monoid[E]]
 
     // pred: cheapest known incoming edge per vertex (typed as R for cast-free access).
-    // bestCost: current best frontier cost per vertex — used by CostUpdate to locate
-    // the stale frontier entry for decreaseKey.
+    // bestCost: current best frontier cost per vertex — used by CostUpdate to decide
+    // whether an edge improves on the predecessor already recorded.
     // Both maps are owned exclusively by CostUpdate; Neighbours is pure.
     val pred: mutable.Map[V, R] = mutable.Map.empty
     val bestCost: mutable.Map[V, E] = mutable.Map(start -> zero.empty)
@@ -295,8 +295,12 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
     // CostUpdate: after settling (cost, v), re-check each neighbour.
     // Owns all writes to bestCost and pred.
     //   - None:         first discovery — record cost and pred.
-    //   - Some(oldCost) with improvement and w in frontier — decreaseKey.
+    //   - Some(oldCost) with improvement and w in frontier — record the new cost and pred.
     //   - otherwise:    no-op.
+    // The queue itself needs no help: the engine offers every (newCost, w), and an
+    // IndexedPrioQueue keyed by vertex lowers w's entry when the offer is cheaper (Visitor#62).
+    // The contains guard still matters: for Prim, a settled vertex can be offered a cheaper
+    // edge, and its pred must not change.
     given CostUpdate[(E, V), IndexedPrioQueue] with
       def update(frontier: IndexedPrioQueue[(E, V)], ev: (E, V)): IndexedPrioQueue[(E, V)] =
         val accCost: E = ev._1
@@ -315,11 +319,14 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
                     case Some(oldCost) if summon[Ordering[E]].lt(newCost, oldCost) && pq.contains((oldCost, w)) =>
                       bestCost(w) = newCost
                       pred(w) = e
-                      pq.decreaseKey((oldCost, w), (newCost, w))
+                      pq
                     case _ =>
                       pq
                 }
 
+    // A node of the frontier is the vertex, not the (cost, vertex) pair: one entry per vertex,
+    // and the visited set bestFirstWeighted builds from this identity agrees with the queue.
+    given NodeIdentity[(E, V)] = NodeIdentity.bySecond
     given IndexedPrioQueue[(E, V)] = IndexedPrioQueue.empty[(E, V)]
 
     val visitor: Visitor[(E, V), Mapped[(E, V), R], QueueJournal[((E, V), Option[R])]] =

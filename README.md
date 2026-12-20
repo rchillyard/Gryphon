@@ -1135,8 +1135,8 @@ Two things are worth reading off it.
 **A\* differs from Dijkstra in exactly two members.** `frontierOrdering` and `isGoal` are
 seams on `WeightedTraversal` precisely so that it can: the ordering becomes `g + h(v)` while
 the frontier element still carries the true `g`, and the goal stops the search once that
-vertex is settled. Everything else — neighbours, cost updates, `decreaseKey`, the predecessor
-and best-cost maps — is shared and untouched. `CumulativeDirectedTraversal` holds the three
+vertex is settled. Everything else — neighbours, cost updates, the frontier keyed by vertex, the
+predecessor and best-cost maps — is shared and untouched. `CumulativeDirectedTraversal` holds the three
 members Dijkstra and A\* share *of necessity* rather than by coincidence.
 
 **Prim sits beside them, not under them**, because its frontier priority is the edge weight

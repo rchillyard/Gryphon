@@ -254,7 +254,7 @@ The tables above follow the chapters' **algorithms**. Most of what follows lives
     table means. If it is wanted it is wanted as an exponential search or a heuristic, and that
     is a different kind of decision.
 23. **Partly a Visitor question, not a Gryphon one.** Gryphon implements the eager Prim, and it
-    already uses Visitor's `IndexedPrioQueue` with `decreaseKey` through `CostUpdate` — the data
+    already uses Visitor's `IndexedPrioQueue`, which since Visitor 1.11.0 lowers a vertex's entry itself — the data
     structure the book's `PrimMST` calls an indexed priority queue. The lazy variant is absent by
     choice (note 7). A **Fibonacci heap** would improve the bound to O(*E* + *V* log *V*), and
     Robin is right that it belongs in Visitor rather than here: Gryphon asks for a frontier

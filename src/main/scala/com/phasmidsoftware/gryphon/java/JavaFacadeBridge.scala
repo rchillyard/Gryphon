@@ -789,6 +789,34 @@ private[java] object JavaFacadeBridge:
 
     edgeResultToJavaMap(com.phasmidsoftware.gryphon.traverse.ShortestPaths.acyclic[V, Double](materialiseWeighted(edges), start, order.asScala.toSeq))
 
+  /**
+   * Longest paths from `start` in a DAG with `Double` weights: `acyclicShortestPathsDouble` with
+   * the relaxation ordering reversed, which is all `ShortestPaths.longestAcyclic` is (#204).
+   * Reproducibility is exactly as for `acyclicShortestPathsDouble`: stable for one graph object,
+   * arbitrary across them, and no `Random` form at the façade, since one could not settle it.
+   */
+  def longestAcyclicDouble[V](
+                                     edges: JavaList[WeightedEdge[V, Double]],
+                                     start: V
+                             ): JavaMap[V, WeightedEdge[V, Double]] =
+    given Random = Random(java.util.Random())
+
+    given Ordering[Double] = scala.math.Ordering.Double.TotalOrdering
+
+    edgeResultToJavaMap(com.phasmidsoftware.gryphon.traverse.ShortestPaths.longestAcyclic[V, Double](materialiseWeighted(edges), start))
+
+  /** As above, relaxing in the caller's topological order: the reproducible form (#158, #204). */
+  def longestAcyclicDouble[V](
+                                     edges: JavaList[WeightedEdge[V, Double]],
+                                     start: V,
+                                     order: JavaList[V]
+                             ): JavaMap[V, WeightedEdge[V, Double]] =
+    given Random = Random(java.util.Random())
+
+    given Ordering[Double] = scala.math.Ordering.Double.TotalOrdering
+
+    edgeResultToJavaMap(com.phasmidsoftware.gryphon.traverse.ShortestPaths.longestAcyclic[V, Double](materialiseWeighted(edges), start, order.asScala.toSeq))
+
   // ---------------------------------------------------------------------------
   // Acyclic shortest paths — Option 3: custom type
   // ---------------------------------------------------------------------------

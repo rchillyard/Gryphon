@@ -6,8 +6,22 @@ import scala.util.Random
 /**
  * A class providing an iterator that iterates through elements of a collection in a random order.
  *
- * This iterator removes elements from the underlying collection as it iterates over them.
  * The randomness in the iteration order is determined by the implicit `Random` instance provided.
+ *
+ * ==An incremental Fisher-Yates shuffle==
+ *
+ * The elements are copied once into a buffer. Each `next` draws a uniform index among the `r`
+ * elements not yet returned, returns that element, moves the last remaining element into its
+ * slot and drops the last slot. That is Durstenfeld's form of the Fisher-Yates (Knuth) shuffle,
+ * performed one step per `next` rather than all at once, so every permutation is equally likely
+ * and an iteration that stops early pays only for what it consumed.
+ *
+ * Until #210 each `next` was `list.remove(random.nextInt(list.size))` on a `ListBuffer`, which
+ * walks the list to reach the index: O(k) per element and O(k^2) to drain k of them. Every
+ * traversal drains one of these per vertex visited, so the cost grew with degree, and at a mean
+ * out-degree of 16 the walk alone was 5% of Dijkstra's time. The draws themselves were never the
+ * expense. The same seed gives a different order from before, because the element moved into
+ * the gap is the last one rather than the gap being closed up.
  *
  * @tparam T the type of elements contained in the iterator.
  * @param iterable the collection of elements to be iterated in random order.
@@ -21,10 +35,10 @@ case class RandomIterator[T](private val iterable: Iterable[T])(implicit random:
    * @return true if there are more elements to iterate through, false otherwise.
    */
   def hasNext: Boolean =
-    list.nonEmpty
+    remaining.nonEmpty
 
   /**
-   * Returns the next randomly selected element from the underlying collection and removes it.
+   * Returns the next randomly selected element. O(1).
    *
    * The element is chosen randomly using the provided implicit `Random` instance.
    *
@@ -32,7 +46,13 @@ case class RandomIterator[T](private val iterable: Iterable[T])(implicit random:
    * @throws NoSuchElementException if the collection is empty.
    */
   def next(): T =
-    list.remove(random.nextInt(list.size))
+    if remaining.isEmpty then throw new NoSuchElementException("RandomIterator.next on an exhausted iterator")
+    val i = random.nextInt(remaining.size)
+    val last = remaining.size - 1
+    val t = remaining(i)
+    remaining(i) = remaining(last)
+    remaining.dropRightInPlace(1)
+    t
 
   // Burn the first value, to avoid an initial bias in the sequence.
   //
@@ -47,8 +67,11 @@ case class RandomIterator[T](private val iterable: Iterable[T])(implicit random:
   // discarded draw is enough, and it matters here because nearby seeds are a normal thing to use.
   random.nextLong(): Unit
 
-  private val list: mutable.ListBuffer[T] =
-    mutable.ListBuffer(iterable.toSeq *)
+  // The elements not yet returned, in no particular order: positions are reused as `next` swaps
+  // the last element into each gap. An ArrayBuffer, so that both the indexed read and dropping
+  // the last slot are O(1).
+  private val remaining: mutable.ArrayBuffer[T] =
+    mutable.ArrayBuffer.from(iterable)
 }
 
 /**

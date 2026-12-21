@@ -200,7 +200,8 @@ object BFSTraversal:
  *     only `AttributedDirectedEdge` for Dijkstra; all edges for Prim.
  *
  * NOTE on lazy evaluation: `ev._1` and `ev._2` must be extracted via strict `val`
- * with explicit type ascriptions inside `Neighbours`. Using tuple pattern matching
+ * with explicit type ascriptions inside the expansion that `Neighbours` and
+ * `CostUpdate` share (#231). Using tuple pattern matching
  * `val (accCost, v) = ev` can generate a lazy binding that captures incorrectly
  * when the resulting `Iterator` is consumed lazily, causing `edgeCost` to receive
  * `zero` instead of the actual accumulated cost (a Heisenbug).
@@ -280,19 +281,29 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
     given Evaluable[(E, V), R] with
       def evaluate(ev: (E, V)): Option[R] = pred.get(ev._2)
 
-    // Neighbours: pure — expand (accCost, v) into (newCost, neighbour) pairs.
-    // No side effects; all bookkeeping is owned by CostUpdate.
+    // The one walk of a settled node's adjacencies: each admitted edge with the neighbour's cost
+    // and destination. Neighbours and CostUpdate both read it, and SettledExpansion sees that it
+    // is made once per settled node rather than once for each of them (#231).
     // IMPORTANT: use ev._1 / ev._2, not pattern matching, to avoid lazy binding bug.
+    // The list is strict, which also keeps accCost from being captured by a lazy iterator.
+    val expansion: SettledExpansion[(E, V), (E, V, R)] = SettledExpansion { (ev: (E, V)) =>
+      val accCost: E = ev._1
+      val v: V = ev._2
+      graph.filteredAdjacencies(_ => true)(v)
+              .flatMap(_.maybeEdge[E])
+              .flatMap(filterEdge)
+              .map(e => (edgeCost(accCost, e, v), destination(v, e), e))
+              .toList
+    }
+
+    // Neighbours: expand (accCost, v) into (newCost, neighbour) pairs. Its only side effect is
+    // that expansion remembers the walk for CostUpdate; all bookkeeping is owned by CostUpdate.
     given Neighbours[(E, V), (E, V)] with
       def neighbours(ev: (E, V)): Iterator[(E, V)] =
-        val accCost: E = ev._1
-        val v: V = ev._2
-        graph.filteredAdjacencies(_ => true)(v)
-                .flatMap(_.maybeEdge[E])
-                .flatMap(filterEdge)
-                .map(e => (edgeCost(accCost, e, v), destination(v, e)))
+        expansion.expandFor(ev).iterator.map(x => (x._1, x._2))
 
-    // CostUpdate: after settling (cost, v), re-check each neighbour.
+    // CostUpdate: after settling (cost, v), re-check each neighbour, from the expansion Neighbours
+    // has just made for the same node (#231), so in the same order the frontier was offered them.
     // Owns all writes to bestCost and pred.
     //   - None:         first discovery — record cost and pred.
     //   - Some(oldCost) with improvement and w in frontier — record the new cost and pred.
@@ -303,14 +314,10 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
     // edge, and its pred must not change.
     given CostUpdate[(E, V), IndexedPrioQueue] with
       def update(frontier: IndexedPrioQueue[(E, V)], ev: (E, V)): IndexedPrioQueue[(E, V)] =
-        val accCost: E = ev._1
-        val v: V = ev._2
-        graph.filteredAdjacencies(_ => true)(v)
-                .flatMap(_.maybeEdge[E])
-                .flatMap(filterEdge)
-                .foldLeft(frontier) { (pq, e) =>
-                  val newCost = edgeCost(accCost, e, v)
-                  val w = destination(v, e)
+        expansion.reuse(ev).foldLeft(frontier) { (pq, x) =>
+                  val newCost: E = x._1
+                  val w: V = x._2
+                  val e: R = x._3
                   bestCost.get(w) match
                     case None =>
                       bestCost(w) = newCost

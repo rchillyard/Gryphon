@@ -4,7 +4,6 @@ import cats.kernel.Monoid
 import com.phasmidsoftware.gryphon.core.{AttributedDirectedEdge, Edge, EvaluableGraphNeighboursTraversal, Traversable, TraversalResult, UndirectedEdge, VertexTraversalResult}
 // Visitor's own Monoid is hidden so that the wildcard does not make it ambiguous with Cats'.
 import com.phasmidsoftware.visitor.core.{*, given}
-import scala.collection.mutable
 import scala.util.Random
 
 /**
@@ -183,7 +182,7 @@ object BFSTraversal:
  *
  * Encapsulates the shared structure of Dijkstra and Prim: both use an
  * `IndexedPrioQueue[(E, V)]` frontier keyed by vertex, a bookkeeping `CostUpdate`, and
- * mutable `pred`/`bestCost` maps owned exclusively by `CostUpdate`.
+ * a [[CheapestEdges]] table of cost and predecessor edge per vertex, written only by `CostUpdate`.
  *
  * The context bound is `E: {Monoid, Ordering}` — both algorithms need a seed
  * cost (`Zero.identity`) and a cost ordering (`Ordering`). Only Dijkstra
@@ -267,19 +266,16 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
   def run(graph: Traversable[V])(start: V)(using random: Random = Random()): TraversalResult[V, R] =
     val zero = summon[Monoid[E]]
 
-    // pred: cheapest known incoming edge per vertex (typed as R for cast-free access).
-    // bestCost: current best frontier cost per vertex — used by CostUpdate to decide
-    // whether an edge improves on the predecessor already recorded.
-    // Both maps are owned exclusively by CostUpdate; Neighbours is pure.
-    val pred: mutable.Map[V, R] = mutable.Map.empty
-    val bestCost: mutable.Map[V, E] = mutable.Map(start -> zero.empty)
+    // cheapest: the cheapest known cost and incoming edge per vertex (typed as R for cast-free
+    // access), with start known at zero and no edge. Written only by CostUpdate (#233).
+    val cheapest: CheapestEdges[V, E, R] = CheapestEdges(start, zero.empty)
 
     // Ordering: by default the cost component only; A* compares by g + h(v). See frontierOrdering.
     given Ordering[(E, V)] = frontierOrdering
 
     // Evaluable: when (cost, v) is settled, return its predecessor edge.
     given Evaluable[(E, V), R] with
-      def evaluate(ev: (E, V)): Option[R] = pred.get(ev._2)
+      def evaluate(ev: (E, V)): Option[R] = cheapest.edgeTo(ev._2)
 
     // The one walk of a settled node's adjacencies: each admitted edge with the neighbour's cost
     // and destination. Neighbours and CostUpdate both read it, and SettledExpansion sees that it
@@ -304,32 +300,20 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
 
     // CostUpdate: after settling (cost, v), re-check each neighbour, from the expansion Neighbours
     // has just made for the same node (#231), so in the same order the frontier was offered them.
-    // Owns all writes to bestCost and pred.
-    //   - None:         first discovery — record cost and pred.
-    //   - Some(oldCost) with improvement and w in frontier — record the new cost and pred.
+    // Owns all writes to cheapest, whose relax makes the decision:
+    //   - w not yet known: first discovery — record its cost and edge.
+    //   - w known at oldCost, improved on, and w in frontier — record the new cost and edge.
     //   - otherwise:    no-op.
     // The queue itself needs no help: the engine offers every (newCost, w), and an
     // IndexedPrioQueue keyed by vertex lowers w's entry when the offer is cheaper (Visitor#62).
     // The contains guard still matters: for Prim, a settled vertex can be offered a cheaper
-    // edge, and its pred must not change.
+    // edge, and its predecessor must not change.
     given CostUpdate[(E, V), IndexedPrioQueue] with
       def update(frontier: IndexedPrioQueue[(E, V)], ev: (E, V)): IndexedPrioQueue[(E, V)] =
-        expansion.reuse(ev).foldLeft(frontier) { (pq, x) =>
-                  val newCost: E = x._1
-                  val w: V = x._2
-                  val e: R = x._3
-                  bestCost.get(w) match
-                    case None =>
-                      bestCost(w) = newCost
-                      pred(w) = e
-                      pq
-                    case Some(oldCost) if summon[Ordering[E]].lt(newCost, oldCost) && pq.contains((oldCost, w)) =>
-                      bestCost(w) = newCost
-                      pred(w) = e
-                      pq
-                    case _ =>
-                      pq
-                }
+        // The frontier is not changed here, so one membership test serves every neighbour.
+        val open: (E, V) => Boolean = (oldCost, w) => frontier.contains((oldCost, w))
+        expansion.reuse(ev).foreach(x => cheapest.relax(x._2, x._1, x._3)(open))
+        frontier
 
     // A node of the frontier is the vertex, not the (cost, vertex) pair: one entry per vertex,
     // and the visited set bestFirstWeighted builds from this identity agrees with the queue.

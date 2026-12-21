@@ -3,7 +3,7 @@
 // The post-release has THREE steps, and this is the one that was missed at 1.16.0 (#206): bump to
 // the next patch here, move previousRelease below, and delete that release's MiMa filters. The two
 // below are documented at length; this one was not documented at all, which is how it was skipped.
-ThisBuild / version := "1.17.2"
+ThisBuild / version := "1.17.3"
 
 ThisBuild / organization := "com.phasmidsoftware"
 
@@ -47,7 +47,7 @@ Test / scalacOptions ~= (_.filterNot(_ == "-Wnonunit-statement"))
 // The version scheme is PVP (see publish.sbt): a patch release must pass; a minor release may break compatibility,
 // on purpose and with a release note, by listing the breaks in mimaBinaryIssueFilters (or, after the release, by
 // moving previousRelease on). Note moduleName, not name: the published artifact is gryphon_3, not Gryphon_3.
-val previousRelease = "1.17.1"
+val previousRelease = "1.17.2"
 mimaPreviousArtifacts := Set(organization.value %% moduleName.value % previousRelease)
 
 // Deliberate breaks are listed in src/main/mima-filters/<previousRelease>.backwards.excludes,

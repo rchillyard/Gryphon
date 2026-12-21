@@ -26,11 +26,12 @@ import scala.collection.mutable
  * @tparam E the cost type, ordered by the `Ordering[E]` in scope.
  * @tparam R the edge type.
  */
-private[traverse] final class CheapestEdges[V, E: Ordering, R <: AnyRef](start: V, zero: E):
+private[traverse] final class CheapestEdges[V, E: Ordering, R](start: V, zero: E):
 
-  private final class Entry(var cost: E, var edge: R | Null)
+  // The start vertex is the one entry with no edge.
+  private final class Entry(var cost: E, var edge: Option[R])
 
-  private val entries: mutable.HashMap[V, Entry] = mutable.HashMap(start -> Entry(zero, null))
+  private val entries: mutable.HashMap[V, Entry] = mutable.HashMap(start -> Entry(zero, None))
 
   /**
    * Considers reaching `w` at `cost` by `edge`.
@@ -48,11 +49,14 @@ private[traverse] final class CheapestEdges[V, E: Ordering, R <: AnyRef](start: 
    *             both, rather than a closure over `w`, so a caller can build it once for many calls.
    */
   def relax(w: V, cost: E, edge: R)(open: (E, V) => Boolean): Unit =
-    val entry = entries.getOrElse(w, null)
-    if entry == null then entries.update(w, Entry(cost, edge))
-    else if summon[Ordering[E]].lt(cost, entry.cost) && open(entry.cost, w) then
-      entry.cost = cost
-      entry.edge = edge
+    entries.get(w) match
+      case None =>
+        entries.update(w, Entry(cost, Some(edge)))
+      case Some(entry) if summon[Ordering[E]].lt(cost, entry.cost) && open(entry.cost, w) =>
+        entry.cost = cost
+        entry.edge = Some(edge)
+      case _ =>
+        ()
 
   /**
    * The edge of the cheapest known way into `v`.
@@ -61,7 +65,7 @@ private[traverse] final class CheapestEdges[V, E: Ordering, R <: AnyRef](start: 
    * @return the edge, or `None` if `v` is the start vertex or has not been discovered.
    */
   def edgeTo(v: V): Option[R] =
-    entries.get(v).flatMap(entry => Option(entry.edge.asInstanceOf[R]))
+    entries.get(v).flatMap(_.edge)
 
   /**
    * The cheapest known cost of reaching `v`.

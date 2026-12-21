@@ -1643,7 +1643,7 @@
             <div class="cover">
              <div class="doc">
               <p>Abstract base class for weighted graph traversals using a tuple <code>(E, V)</code> frontier.</p>
-              <p>Encapsulates the shared structure of Dijkstra and Prim: both use an <code>IndexedPrioQueue[(E, V)]</code> frontier keyed by vertex, a bookkeeping <code>CostUpdate</code>, and mutable <code>pred</code>/<code>bestCost</code> maps owned exclusively by <code>CostUpdate</code>.</p>
+              <p>Encapsulates the shared structure of Dijkstra and Prim: both use an <code>IndexedPrioQueue[(E, V)]</code> frontier keyed by vertex, a bookkeeping <code>CostUpdate</code>, and a <span data-unresolved-link="">CheapestEdges</span> table of cost and predecessor edge per vertex, written only by <code>CostUpdate</code>.</p>
               <p>The context bound is <code>E: {Monoid, Ordering}</code> — both algorithms need a seed cost (<code>Zero.identity</code>) and a cost ordering (<code>Ordering</code>). Only Dijkstra additionally needs <code>Monoid.combine</code> for path cost accumulation; Prim never accumulates costs and so extends this class directly with <code>E: {Monoid, Ordering}</code>. <code>DijkstraTraversal</code> extends this with the additional <code>Monoid</code> bound.</p>
               <p>Concrete subclasses differ in exactly three ways:</p>
               <ul>
@@ -1651,7 +1651,7 @@
                <li><code>destination</code> — how the destination vertex is extracted from an edge: always <code>e.black</code> for directed; <code>e.other(v)</code> for undirected.</li>
                <li><code>filterEdge</code> — which edges are admitted and what concrete <code>R</code> type they have: only <code>AttributedDirectedEdge</code> for Dijkstra; all edges for Prim.</li>
               </ul>
-              <p>NOTE on lazy evaluation: <code>ev._1</code> and <code>ev._2</code> must be extracted via strict <code>val</code> with explicit type ascriptions inside <code>Neighbours</code>. Using tuple pattern matching <code>val (accCost, v) = ev</code> can generate a lazy binding that captures incorrectly when the resulting <code>Iterator</code> is consumed lazily, causing <code>edgeCost</code> to receive <code>zero</code> instead of the actual accumulated cost (a Heisenbug).</p>
+              <p>NOTE on lazy evaluation: <code>ev._1</code> and <code>ev._2</code> must be extracted via strict <code>val</code> with explicit type ascriptions inside the expansion that <code>Neighbours</code> and <code>CostUpdate</code> share (#231). Using tuple pattern matching <code>val (accCost, v) = ev</code> can generate a lazy binding that captures incorrectly when the resulting <code>Iterator</code> is consumed lazily, causing <code>edgeCost</code> to receive <code>zero</code> instead of the actual accumulated cost (a Heisenbug).</p>
              </div>
              <h2 class="h200">Type parameters</h2>
              <dl class="attributes attributes-small">

@@ -1,7 +1,7 @@
 package com.phasmidsoftware.gryphon.traverse
 
 import cats.kernel.Monoid
-import com.phasmidsoftware.gryphon.core.{AttributedDirectedEdge, Edge, EvaluableGraphNeighboursTraversal, Traversable, TraversalResult, UndirectedEdge, VertexTraversalResult}
+import com.phasmidsoftware.gryphon.core.{AttributedDirectedEdge, DenseVertices, Edge, EvaluableGraphNeighboursTraversal, Traversable, TraversalResult, UndirectedEdge, VertexTraversalResult}
 // Visitor's own Monoid is hidden so that the wildcard does not make it ambiguous with Cats'.
 import com.phasmidsoftware.visitor.core.{*, given}
 import scala.util.Random
@@ -317,7 +317,9 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
 
     // A node of the frontier is the vertex, not the (cost, vertex) pair: one entry per vertex,
     // and the visited set bestFirstWeighted builds from this identity agrees with the queue.
-    given NodeIdentity[(E, V)] = NodeIdentity.bySecond
+    // For a graph whose vertices are densely numbered Ints, the identity is the dense one, and
+    // the queue's index and the visited set are arrays rather than hash maps (#242).
+    given NodeIdentity[(E, V)] = DenseVertices.identityFor[E, V](graph)
     given IndexedPrioQueue[(E, V)] = IndexedPrioQueue.empty[(E, V)]
 
     val visitor: Visitor[(E, V), Mapped[(E, V), R], QueueJournal[((E, V), Option[R])]] =

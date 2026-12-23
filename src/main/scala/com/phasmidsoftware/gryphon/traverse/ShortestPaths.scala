@@ -23,7 +23,8 @@ import scala.util.Random
  * `aStar` is the odd one out, and is chosen on a different question. The three above are
  * single-source: they answer "how far is everything from `start`". A* answers "how do I get from
  * `start` to '''this''' vertex", and uses a heuristic to avoid settling the rest of the graph on
- * the way. Ask it for one destination; ask `dijkstra` for all of them.
+ * the way. Ask it for one destination; ask `dijkstra` for all of them. With no heuristic to
+ * hand, `dijkstraTo` is the one-destination Dijkstra: it stops once the goal is settled (#249).
  *
  * `longestAcyclic` is `acyclic` with the ordering reversed, which is the only difference between
  * longest and shortest paths on a DAG.
@@ -62,6 +63,40 @@ object ShortestPaths:
    */
   def dijkstra[V, E: {Monoid, Ordering}](graph: DirectedGraph[V, E], start: V)(using random: Random = Random()): TraversalResult[V, AttributedDirectedEdge[V, E]] =
     DijkstraTraversal[V, E]().run(graph)(start)
+
+  /**
+   * Runs Dijkstra's algorithm from `start`, stopping once `goal` is settled (#249).
+   *
+   * `dijkstra` settles every reachable vertex. When only the route to `goal` is wanted, that is
+   * wasted work: for a random goal, stopping when it is settled does about half of it. The cost
+   * to `goal` is the same as `dijkstra` reports, because a vertex is settled at its final cost.
+   *
+   * Use `aStar` instead when there is a good consistent heuristic; it usually settles fewer
+   * vertices still. This is the method for when there is none.
+   *
+   * It is a separate name rather than an overload of `dijkstra` because Scala allows default
+   * arguments, here the `Random`, on only one alternative of an overloaded method.
+   *
+   * ==Reading the answer==
+   *
+   * As with `aStar`, the tree is '''partial''': it covers the vertices settled before `goal`, so
+   * an absent vertex is not necessarily unreachable. `TraversalResult.pathEdgesTo(result)(goal)`
+   * reconstructs the path. If `goal` is unreachable, the result is the full tree, without `goal`.
+   *
+   * @param graph  the weighted directed graph.
+   * @param start  the source vertex.
+   * @param goal   the target vertex.
+   * @param random controls adjacency ordering.
+   * @tparam V the vertex type.
+   * @tparam E the edge-weight type; must be Monoid and Ordering.
+   * @return the shortest-path tree over the settled region, mapping each settled vertex to its
+   *         cheapest incoming edge; the start vertex is absent.
+   * @note Result: varies with adjacency order; pin a seed with `given Random` to fix it.
+   *       The cost of the path to `goal` does not vary; which of several equal-cost paths is
+   *       reported does, and so does which other vertices appear in the tree.
+   */
+  def dijkstraTo[V, E: {Monoid, Ordering}](graph: DirectedGraph[V, E], start: V, goal: V)(using random: Random = Random()): TraversalResult[V, AttributedDirectedEdge[V, E]] =
+    GoalDijkstraTraversal[V, E](goal).run(graph)(start)
 
   /**
    * Runs A* from `start`, stopping once `goal` is settled.

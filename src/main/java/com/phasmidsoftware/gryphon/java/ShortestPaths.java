@@ -187,6 +187,137 @@ public class ShortestPaths {
     }
 
     // -------------------------------------------------------------------------
+    // Dijkstra to one goal — stops once the goal is settled (#249)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Runs Dijkstra's algorithm from {@code start}, stopping once {@code goal} is settled, on a
+     * graph whose edges carry {@code Double} weights.
+     *
+     * <p>{@link #dijkstra(WeightedGraph, Object)} settles every reachable vertex. When only the
+     * route to {@code goal} is wanted, that is wasted work: for a random goal, stopping when it
+     * is settled does about half of it. The cost to {@code goal} is the same either way.</p>
+     *
+     * <p>With a good consistent heuristic, {@code aStar} usually settles fewer vertices still.
+     * This is the method for when there is none.</p>
+     *
+     * <p>The map covers only the vertices settled before {@code goal}, so do not read an absent
+     * vertex as unreachable. If {@code goal} is unreachable, the map is the full tree, without
+     * {@code goal}.</p>
+     *
+     * <p>It has the same name as on the Scala side. There, an overload of {@code dijkstra} is
+     * not possible, and in Java one would be easy to misread: {@code dijkstra(graph, start, x)}
+     * would mean a goal or a generator depending on the type of {@code x}.</p>
+     *
+     * @param <V>   the vertex type.
+     * @param graph a directed {@code WeightedGraph<V, Double>}.
+     * @param start the source vertex.
+     * @param goal  the target vertex.
+     * @return the SPT over the settled region; the start vertex is absent.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    public static <V> Map<V, WeightedEdge<V, Double>> dijkstraTo(
+            WeightedGraph<V, Double> graph,
+            V start,
+            V goal) {
+        return dijkstraTo(graph, start, goal, new Random());
+    }
+
+    /**
+     * Runs {@link #dijkstraTo(WeightedGraph, Object, Object)}, drawing its adjacency order from
+     * {@code random}.
+     *
+     * <p>The cost of the path to {@code goal} is the same whatever the order. What the order
+     * settles is which of several equal-cost paths is recorded, and which other vertices end up
+     * in the tree. Supply a generator to fix both.</p>
+     *
+     * @param <V>    the vertex type.
+     * @param graph  a directed {@code WeightedGraph<V, Double>}.
+     * @param start  the source vertex.
+     * @param goal   the target vertex.
+     * @param random the generator determining adjacency order.
+     * @return the SPT over the settled region; the start vertex is absent.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    @SuppressWarnings("unchecked")
+    public static <V> Map<V, WeightedEdge<V, Double>> dijkstraTo(
+            WeightedGraph<V, Double> graph,
+            V start,
+            V goal,
+            Random random) {
+        if (!graph.isDirected())
+            throw new IllegalStateException(
+                    "ShortestPaths.dijkstraTo requires a directed graph");
+        return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
+                JavaFacadeBridge$.MODULE$.dijkstraToDouble(
+                        graph.getScalaGraph(),
+                        (List) graph.edgeSnapshot(),
+                        start,
+                        goal,
+                        random);
+    }
+
+    /**
+     * Runs {@link #dijkstraTo(WeightedGraph, Object, Object)} with a custom edge attribute type.
+     *
+     * <p>As with {@code dijkstra}, {@code combine} and {@code zero} are needed because path costs
+     * accumulate.</p>
+     *
+     * @param <V>        the vertex type.
+     * @param <E>        the edge attribute type.
+     * @param graph      a directed {@code WeightedGraph<V, E>}.
+     * @param start      the source vertex.
+     * @param goal       the target vertex.
+     * @param combine    accumulates two costs into one.
+     * @param zero       the identity element for {@code combine}.
+     * @param comparator orders costs.
+     * @return the SPT over the settled region; the start vertex is absent.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    public static <V, E> Map<V, WeightedEdge<V, E>> dijkstraTo(
+            WeightedGraph<V, E> graph,
+            V start,
+            V goal,
+            BinaryOperator<E> combine,
+            E zero,
+            Comparator<E> comparator) {
+        return dijkstraTo(graph, start, goal, combine, zero, comparator, new Random());
+    }
+
+    /**
+     * Runs {@link #dijkstraTo(WeightedGraph, Object, Object, BinaryOperator, Object, Comparator)},
+     * drawing its adjacency order from {@code random}.
+     *
+     * @param <V>        the vertex type.
+     * @param <E>        the edge attribute type.
+     * @param graph      a directed {@code WeightedGraph<V, E>}.
+     * @param start      the source vertex.
+     * @param goal       the target vertex.
+     * @param combine    accumulates two costs into one.
+     * @param zero       the identity element for {@code combine}.
+     * @param comparator orders costs.
+     * @param random     the generator determining adjacency order.
+     * @return the SPT over the settled region; the start vertex is absent.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    public static <V, E> Map<V, WeightedEdge<V, E>> dijkstraTo(
+            WeightedGraph<V, E> graph,
+            V start,
+            V goal,
+            BinaryOperator<E> combine,
+            E zero,
+            Comparator<E> comparator,
+            Random random) {
+        if (!graph.isDirected())
+            throw new IllegalStateException(
+                    "ShortestPaths.dijkstraTo requires a directed graph");
+        return JavaFacadeBridge$.MODULE$.dijkstraToCustom(
+                graph.getScalaGraph(),
+                graph.edgeSnapshot(),
+                start, goal, combine, zero, comparator, random);
+    }
+
+    // -------------------------------------------------------------------------
     // A* — one destination, guided by a heuristic
     // -------------------------------------------------------------------------
 

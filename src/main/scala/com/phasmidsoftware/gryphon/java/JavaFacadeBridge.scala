@@ -455,6 +455,52 @@ private[java] object JavaFacadeBridge:
     edgeResultToJavaMap(result)
 
   // ---------------------------------------------------------------------------
+  // Dijkstra to one goal (#249) — Option 1 and Option 3
+  // ---------------------------------------------------------------------------
+
+  /**
+   * As `dijkstraDouble`, stopping once `goal` is settled. The map covers only the vertices
+   * settled before `goal`; if `goal` is unreachable, it is the full tree without `goal`.
+   */
+  def dijkstraToDouble[V](
+                                 @unused scalaGraph: AbstractGraph[V],
+                                 edges: JavaList[WeightedEdge[V, Double]],
+                                 start: V,
+                                 goal: V,
+                                 jr: java.util.Random
+                         ): JavaMap[V, WeightedEdge[V, Double]] =
+    given Random = Random(jr)
+
+    given Ordering[Double] = scala.math.Ordering.Double.TotalOrdering
+
+    val weightedGraph = materialiseWeighted[V, Double](edges)
+    val result = ShortestPaths.dijkstraTo[V, Double](weightedGraph, start, goal)
+    edgeResultToJavaMap(result)
+
+  /** As `dijkstraCustom`, stopping once `goal` is settled; see `dijkstraToDouble`. */
+  def dijkstraToCustom[V, E](
+                                    @unused scalaGraph: AbstractGraph[V],
+                                    edges: JavaList[WeightedEdge[V, E]],
+                                    start: V,
+                                    goal: V,
+                                    combineFn: JavaBinaryOperator[E],
+                                    zero: E,
+                                    comparator: JavaComparator[E],
+                                    jr: java.util.Random
+                            ): JavaMap[V, WeightedEdge[V, E]] =
+    given Random = Random(jr)
+
+    given Ordering[E] = Ordering.comparatorToOrdering(using comparator)
+
+    given Monoid[E] with
+      def empty: E = zero
+
+      def combine(x: E, y: E): E = combineFn.apply(x, y)
+    val weightedGraph = materialiseWeighted[V, E](edges)
+    val result = ShortestPaths.dijkstraTo[V, E](weightedGraph, start, goal)
+    edgeResultToJavaMap(result)
+
+  // ---------------------------------------------------------------------------
   // A* — Option 1: Double weights
   // ---------------------------------------------------------------------------
 

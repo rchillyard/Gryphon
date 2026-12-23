@@ -231,6 +231,68 @@ public class ShortestPathsTest {
     // Helpers
     // -------------------------------------------------------------------------
 
+    // -------------------------------------------------------------------------
+    // dijkstraTo — issue #249
+    //
+    // DijkstraToSpec.scala makes the claims against the Scala API. What is new here is the
+    // façade: the defaulting of Random, the undirected guard, and the marshalling of the custom
+    // form. The grid is the one the A* tests use.
+    // -------------------------------------------------------------------------
+
+    @Test
+    void dijkstraTo_finds_the_same_cost_as_dijkstra() {
+        WeightedGraph<Integer, Double> g = buildGrid();
+        Map<Integer, WeightedEdge<Integer, Double>> full = ShortestPaths.dijkstra(g, START);
+        for (int goal : new int[]{vertex(0, 1), vertex(3, 4), vertex(6, 8), GOAL})
+            assertEquals(costTo(full, goal), costTo(ShortestPaths.dijkstraTo(g, START, goal), goal), 1e-9,
+                    "cost mismatch at " + goal);
+    }
+
+    @Test
+    void dijkstraTo_settles_fewer_vertices_than_dijkstra_for_a_near_goal() {
+        WeightedGraph<Integer, Double> g = buildGrid();
+        int near = vertex(1, 1);
+        Map<Integer, WeightedEdge<Integer, Double>> partial = ShortestPaths.dijkstraTo(g, START, near);
+        assertTrue(partial.containsKey(near));
+        assertTrue(partial.size() < ShortestPaths.dijkstra(g, START).size(),
+                "settled " + partial.size() + " vertices for a goal two steps away");
+    }
+
+    @Test
+    void dijkstraTo_stops_immediately_when_the_goal_is_the_start() {
+        WeightedGraph<Integer, Double> g = buildGrid();
+        assertTrue(ShortestPaths.dijkstraTo(g, START, START).isEmpty());
+    }
+
+    @Test
+    void dijkstraTo_undirected_throws() {
+        WeightedGraph<Integer, Double> g = WeightedGraph.undirectedWeighted();
+        g.addEdge(new WeightedEdge<>(0, 1, 1.0));
+        assertThrows(IllegalStateException.class, () -> ShortestPaths.dijkstraTo(g, 0, 1));
+    }
+
+    /**
+     * The only test that reaches combine, zero and comparator on this path. With the same
+     * generator, the two forms must settle the same region and record the same edges.
+     */
+    @Test
+    void dijkstraTo_custom_attribute_form_matches_the_double_form() {
+        WeightedGraph<Integer, Double> g = buildGrid();
+        int goal = vertex(6, 8);
+
+        Map<Integer, WeightedEdge<Integer, Double>> viaDouble =
+                ShortestPaths.dijkstraTo(g, START, goal, new Random(42));
+        Map<Integer, WeightedEdge<Integer, Double>> viaCustom =
+                ShortestPaths.dijkstraTo(g, START, goal, Double::sum, 0.0, Double::compare, new Random(42));
+
+        assertEquals(viaDouble.keySet(), viaCustom.keySet(), "different regions settled");
+        for (Integer v : viaDouble.keySet()) {
+            assertEquals(viaDouble.get(v).from(), viaCustom.get(v).from(), "from mismatch at " + v);
+            assertEquals(viaDouble.get(v).attribute(), viaCustom.get(v).attribute(),
+                    "weight mismatch at " + v);
+        }
+    }
+
     private static void assertSptEdge(
             Map<Integer, WeightedEdge<Integer, Double>> spt,
             int vertex, int expectedFrom, int expectedTo, double expectedWeight) {

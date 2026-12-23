@@ -48,6 +48,7 @@ import scala.util.Random
  * | `bench.degrees`  | `BENCH_DEGREES`  | `4,16`           |
  * | `bench.warmup`   | `BENCH_WARMUP`   | `5`              |
  * | `bench.reps`     | `BENCH_REPS`     | `7`              |
+ * | `bench.goals`    | `BENCH_GOALS`    | `10`             |
  * | `bench.profile`  | `BENCH_PROFILE`  | `0` (seconds)    |
  * | `bench.jfr`      | `BENCH_JFR`      | none (a file)    |
  *
@@ -72,6 +73,14 @@ import scala.util.Random
  * this class in IntelliJ with its profiler and `BENCH_PROFILE` in the run configuration; leave
  * `BENCH_JFR` unset then, since IntelliJ's profiler is itself a JFR or async-profiler session.
  *
+ * ==Stopping at a goal (#249)==
+ *
+ * A second table compares `dijkstra` with `dijkstraTo` on the same graphs. For each graph it picks
+ * `bench.goals` goals at random from the vertices `dijkstra` reached, and reports the median time
+ * of a full run, the median time of a run to one goal (averaged over the goals), the fraction of
+ * the reached vertices that the goal-directed runs settled, and the ratio of the two times. For
+ * random goals the fraction should be about a half, and the ratio about 2.
+ *
  * Nothing here is asserted except that every run reached the same vertices, and that the
  * baseline agrees with Gryphon: checks that the timings compare like with like, not performance
  * claims. See `src/bench/README.md`.
@@ -90,6 +99,7 @@ class DijkstraBench extends AnyFlatSpec with should.Matchers:
   private val degrees: Seq[Int] = ints("degrees", "4,16")
   private val warmup: Int = setting("warmup", "5").toInt
   private val reps: Int = setting("reps", "7").toInt
+  private val goalCount: Int = setting("goals", "10").toInt
   private val profileSeconds: Int = setting("profile", "0").toInt
   private val jfrFile: Option[String] = Some(setting("jfr", "")).filter(_.nonEmpty)
 
@@ -142,6 +152,38 @@ class DijkstraBench extends AnyFlatSpec with should.Matchers:
       val ratio = median.toDouble / arrayMedian
       info(f"$n%7d $d%3d ${g.order}%7d $m%9d ${reached.head}%8d ${ms(genNs)}%8.0f ${ms(median)}%10.1f ${ms(times.head)}%9.1f $perEdge%12.1f ${ms(arrayMedian)}%9.2f $ratio%6.1f")
   }
+
+  it should "report the saving from stopping at a goal (#249)" in {
+    if profileSeconds > 0 then cancel("BENCH_PROFILE is set, so the profiling loop runs instead")
+    info(f"${"n"}%7s ${"d"}%3s ${"reached"}%8s ${"full ms"}%9s ${"to-goal ms"}%11s ${"settled"}%8s ${"ratio"}%6s")
+    for d <- degrees; n <- sizes do
+      val (g, _) = graph(n, d)
+      val s = start(g)
+      val reachable = ShortestPaths.dijkstra[Int, Double](g, s).keySet.toVector.sorted
+      val goals = Random(n.toLong * 37 + d).shuffle(reachable).take(goalCount)
+
+      // Runs to every goal: mean nanoseconds and mean vertices settled, per goal.
+      def toGoals(): (Double, Double) =
+        val runs = goals.map(goal => runTo(g, s, goal))
+        (runs.map(_._1).sum.toDouble / goals.size, runs.map(_._2).sum.toDouble / goals.size)
+
+      for _ <- 1 to warmup do
+        run(g, s)
+        toGoals()
+      // Interleaved, as in the first table.
+      val (fulls, partials) = (1 to reps).map(_ => (run(g, s)._1, toGoals())).unzip
+      val fullMedian = fulls.sorted.apply(fulls.size / 2)
+      val goalMedian = partials.map(_._1).sorted.apply(partials.size / 2)
+      val settled = partials.head._2 / reachable.size
+      info(f"$n%7d $d%3d ${reachable.size}%8d ${ms(fullMedian)}%9.1f ${goalMedian / 1e6}%11.1f $settled%8.2f ${fullMedian / goalMedian}%6.1f")
+  }
+
+  /** One `dijkstraTo` run: elapsed nanoseconds and the number of vertices settled. */
+  private def runTo(g: DirectedGraph[Int, Double], s: Int, goal: Int): (Long, Int) =
+    val t0 = System.nanoTime()
+    val result = ShortestPaths.dijkstraTo[Int, Double](g, s, goal)
+    val elapsed = System.nanoTime() - t0
+    (elapsed, result.size)
 
   /** One baseline run, in nanoseconds. */
   private def runArray(csr: ArrayDijkstra.Csr, s: Int): Long =

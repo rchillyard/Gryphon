@@ -81,7 +81,7 @@ ratio can never come from a baseline that is fast because it is wrong. `ArrayDij
 yardstick and not a library algorithm: it handles `Int` vertices from 0 and `Double` weights
 only, and it must not migrate to `src/main`.
 
-A second table (#249) compares `dijkstra` with `dijkstraTo` on the same graphs, over
+A second table (#249) compares `dijkstra` with `dijkstraUntil` on the same graphs, over
 `BENCH_GOALS` goals (default 10) drawn at random from the vertices `dijkstra` reached. It reports
 the fraction of those vertices the goal-directed runs settled, and the ratio of the two times. For
 random goals both should be about a half and 2. `ArrayDijkstra` is not in this table: it has no

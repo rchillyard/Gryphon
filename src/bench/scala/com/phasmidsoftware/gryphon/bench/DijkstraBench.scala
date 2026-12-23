@@ -75,7 +75,7 @@ import scala.util.Random
  *
  * ==Stopping at a goal (#249)==
  *
- * A second table compares `dijkstra` with `dijkstraTo` on the same graphs. For each graph it picks
+ * A second table compares `dijkstra` with `dijkstraUntil` on the same graphs. For each graph it picks
  * `bench.goals` goals at random from the vertices `dijkstra` reached, and reports the median time
  * of a full run, the median time of a run to one goal (averaged over the goals), the fraction of
  * the reached vertices that the goal-directed runs settled, and the ratio of the two times. For
@@ -178,10 +178,10 @@ class DijkstraBench extends AnyFlatSpec with should.Matchers:
       info(f"$n%7d $d%3d ${reachable.size}%8d ${ms(fullMedian)}%9.1f ${goalMedian / 1e6}%11.1f $settled%8.2f ${fullMedian / goalMedian}%6.1f")
   }
 
-  /** One `dijkstraTo` run: elapsed nanoseconds and the number of vertices settled. */
+  /** One `dijkstraUntil` run: elapsed nanoseconds and the number of vertices settled. */
   private def runTo(g: DirectedGraph[Int, Double], s: Int, goal: Int): (Long, Int) =
     val t0 = System.nanoTime()
-    val result = ShortestPaths.dijkstraTo[Int, Double](g, s, goal)
+    val result = ShortestPaths.dijkstraUntil[Int, Double](g, s, _ == goal)
     val elapsed = System.nanoTime() - t0
     (elapsed, result.size)
 

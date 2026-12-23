@@ -181,8 +181,8 @@ Package-private Scala `object` handling all Scala-side concerns:
 - `dijkstraDouble` / `dijkstraCustom` — Dijkstra delegation. `dijkstraCustom`
   takes `combineFn`, `zero`, and `comparator` to construct `Monoid[E]` and
   `Ordering[E]`.
-- `dijkstraToDouble` / `dijkstraToCustom` — as above, stopping once the goal is
-  settled (#249).
+- `dijkstraUntilDouble` / `dijkstraUntilCustom` — as above, stopping at the nearest vertex
+  satisfying `goal`, which arrives as `goal::test`, as `bfsUntil`'s does (#249).
 - `primDouble` / `primCustom` — Prim delegation. `primCustom` takes only
   `comparator`; `Monoid.combine` stub returns `identity` and is never called.
 - `kruskalDouble` / `kruskalCustom` — Kruskal delegation. `kruskalCustom` takes
@@ -235,7 +235,7 @@ Returns a new directed `Graph<V>` with all edges flipped. Throws
 |----------------------------------------|---------------------|
 | `Graph.bfs` / `Graph.dfs`              | either              |
 | `ShortestPaths.dijkstra`               | directed            |
-| `ShortestPaths.dijkstraTo`             | directed            |
+| `ShortestPaths.dijkstraUntil`             | directed            |
 | `MinimumSpanningTree.prim`             | undirected          |
 | `MinimumSpanningTree.kruskal`          | undirected          |
 | `MinimumSpanningTree.boruvka`          | undirected          |

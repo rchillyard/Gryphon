@@ -232,43 +232,58 @@ public class ShortestPathsTest {
     // -------------------------------------------------------------------------
 
     // -------------------------------------------------------------------------
-    // dijkstraTo — issue #249
+    // dijkstraUntil — issue #249
     //
-    // DijkstraToSpec.scala makes the claims against the Scala API. What is new here is the
+    // DijkstraUntilSpec.scala makes the claims against the Scala API. What is new here is the
     // façade: the defaulting of Random, the undirected guard, and the marshalling of the custom
     // form. The grid is the one the A* tests use.
     // -------------------------------------------------------------------------
 
     @Test
-    void dijkstraTo_finds_the_same_cost_as_dijkstra() {
+    void dijkstraUntil_finds_the_same_cost_as_dijkstra() {
         WeightedGraph<Integer, Double> g = buildGrid();
         Map<Integer, WeightedEdge<Integer, Double>> full = ShortestPaths.dijkstra(g, START);
         for (int goal : new int[]{vertex(0, 1), vertex(3, 4), vertex(6, 8), GOAL})
-            assertEquals(costTo(full, goal), costTo(ShortestPaths.dijkstraTo(g, START, goal), goal), 1e-9,
+            assertEquals(costTo(full, goal), costTo(ShortestPaths.dijkstraUntil(g, START, v -> v == goal), goal), 1e-9,
                     "cost mismatch at " + goal);
     }
 
     @Test
-    void dijkstraTo_settles_fewer_vertices_than_dijkstra_for_a_near_goal() {
+    void dijkstraUntil_settles_fewer_vertices_than_dijkstra_for_a_near_goal() {
         WeightedGraph<Integer, Double> g = buildGrid();
         int near = vertex(1, 1);
-        Map<Integer, WeightedEdge<Integer, Double>> partial = ShortestPaths.dijkstraTo(g, START, near);
+        Map<Integer, WeightedEdge<Integer, Double>> partial = ShortestPaths.dijkstraUntil(g, START, v -> v == near);
         assertTrue(partial.containsKey(near));
         assertTrue(partial.size() < ShortestPaths.dijkstra(g, START).size(),
                 "settled " + partial.size() + " vertices for a goal two steps away");
     }
 
     @Test
-    void dijkstraTo_stops_immediately_when_the_goal_is_the_start() {
+    void dijkstraUntil_stops_immediately_when_the_goal_is_the_start() {
         WeightedGraph<Integer, Double> g = buildGrid();
-        assertTrue(ShortestPaths.dijkstraTo(g, START, START).isEmpty());
+        assertTrue(ShortestPaths.dijkstraUntil(g, START, v -> v == START).isEmpty());
+    }
+
+    /**
+     * The predicate's own use: the nearest of several targets. The far corner and a cell two
+     * steps from the start both satisfy it, and the search must stop at the near one.
+     */
+    @Test
+    void dijkstraUntil_stops_at_the_nearest_of_several_targets() {
+        WeightedGraph<Integer, Double> g = buildGrid();
+        int near = vertex(1, 1);
+        Map<Integer, WeightedEdge<Integer, Double>> partial =
+                ShortestPaths.dijkstraUntil(g, START, v -> v == near || v == GOAL);
+        assertTrue(partial.containsKey(near));
+        assertFalse(partial.containsKey(GOAL));
+        assertEquals(2.0, costTo(partial, near), 1e-9);
     }
 
     @Test
-    void dijkstraTo_undirected_throws() {
+    void dijkstraUntil_undirected_throws() {
         WeightedGraph<Integer, Double> g = WeightedGraph.undirectedWeighted();
         g.addEdge(new WeightedEdge<>(0, 1, 1.0));
-        assertThrows(IllegalStateException.class, () -> ShortestPaths.dijkstraTo(g, 0, 1));
+        assertThrows(IllegalStateException.class, () -> ShortestPaths.dijkstraUntil(g, 0, v -> v == 1));
     }
 
     /**
@@ -276,14 +291,14 @@ public class ShortestPathsTest {
      * generator, the two forms must settle the same region and record the same edges.
      */
     @Test
-    void dijkstraTo_custom_attribute_form_matches_the_double_form() {
+    void dijkstraUntil_custom_attribute_form_matches_the_double_form() {
         WeightedGraph<Integer, Double> g = buildGrid();
         int goal = vertex(6, 8);
 
         Map<Integer, WeightedEdge<Integer, Double>> viaDouble =
-                ShortestPaths.dijkstraTo(g, START, goal, new Random(42));
+                ShortestPaths.dijkstraUntil(g, START, v -> v == goal, new Random(42));
         Map<Integer, WeightedEdge<Integer, Double>> viaCustom =
-                ShortestPaths.dijkstraTo(g, START, goal, Double::sum, 0.0, Double::compare, new Random(42));
+                ShortestPaths.dijkstraUntil(g, START, v -> v == goal, Double::sum, 0.0, Double::compare, new Random(42));
 
         assertEquals(viaDouble.keySet(), viaCustom.keySet(), "different regions settled");
         for (Integer v : viaDouble.keySet()) {

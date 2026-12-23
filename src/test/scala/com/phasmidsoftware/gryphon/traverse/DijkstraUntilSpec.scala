@@ -11,7 +11,7 @@ import org.scalatest.matchers.should.Matchers
 import scala.util.{Random, Success}
 
 /**
- * `ShortestPaths.dijkstraTo` — issue #249.
+ * `ShortestPaths.dijkstraUntil` — issue #249.
  *
  * ==What is being claimed==
  *
@@ -26,7 +26,7 @@ import scala.util.{Random, Success}
  * The weights are whole numbers, so that path costs add exactly and a difference in cost can only
  * be a difference in path.
  */
-class DijkstraToSpec extends AnyFlatSpec with Matchers:
+class DijkstraUntilSpec extends AnyFlatSpec with Matchers:
 
   given Ordering[Double] = scala.math.Ordering.Double.TotalOrdering
 
@@ -61,7 +61,7 @@ class DijkstraToSpec extends AnyFlatSpec with Matchers:
   private def costOf(result: TraversalResult[Int, AttributedDirectedEdge[Int, Double]], target: Int): Double =
     TraversalResult.pathEdgesTo(result)(target).map(_.attribute).sum
 
-  behavior of "ShortestPaths.dijkstraTo"
+  behavior of "ShortestPaths.dijkstraUntil"
 
   it should "find the same cost as dijkstra for every reachable goal" in {
     for seed <- 0 until 5 do
@@ -72,7 +72,7 @@ class DijkstraToSpec extends AnyFlatSpec with Matchers:
       full.keySet should not be empty
       for goal <- full.keySet do
         withClue(s"seed $seed, goal $goal: ") {
-          costOf(ShortestPaths.dijkstraTo[Int, Double](g, 0, goal), goal) shouldBe costOf(full, goal)
+          costOf(ShortestPaths.dijkstraUntil[Int, Double](g, 0, _ == goal), goal) shouldBe costOf(full, goal)
         }
   }
 
@@ -82,7 +82,7 @@ class DijkstraToSpec extends AnyFlatSpec with Matchers:
     val g = randomGraph(1)
     val full = ShortestPaths.dijkstra[Int, Double](g, 0)
     for goal <- full.keySet do
-      val partial = ShortestPaths.dijkstraTo[Int, Double](g, 0, goal)
+      val partial = ShortestPaths.dijkstraUntil[Int, Double](g, 0, _ == goal)
       partial.keySet should contain(goal)
       partial.keySet.subsetOf(full.keySet) shouldBe true
   }
@@ -93,7 +93,7 @@ class DijkstraToSpec extends AnyFlatSpec with Matchers:
     val g = randomGraph(2)
     val full = ShortestPaths.dijkstra[Int, Double](g, 0)
     val nearest = full.keySet.minBy(costOf(full, _))
-    ShortestPaths.dijkstraTo[Int, Double](g, 0, nearest).size should be < full.size
+    ShortestPaths.dijkstraUntil[Int, Double](g, 0, _ == nearest).size should be < full.size
   }
 
   it should "agree on cost with A* and a zero heuristic, which stops in the same place" in {
@@ -101,14 +101,32 @@ class DijkstraToSpec extends AnyFlatSpec with Matchers:
 
     val g = randomGraph(3)
     for goal <- ShortestPaths.dijkstra[Int, Double](g, 0).keySet do
-      costOf(ShortestPaths.dijkstraTo[Int, Double](g, 0, goal), goal) shouldBe
+      costOf(ShortestPaths.dijkstraUntil[Int, Double](g, 0, _ == goal), goal) shouldBe
               costOf(ShortestPaths.aStar[Int, Double](g, 0, goal, _ => 0.0), goal)
+  }
+
+  // What the predicate adds over a single target: vertices are settled in order of cost, so the
+  // first one to satisfy it is the nearest. The tree holds only settled vertices, so exactly one
+  // of the targets is in it, and its cost is the least of theirs.
+  it should "stop at the nearest of several targets" in {
+    for seed <- 0 until 5 do
+      given Random = Random(seed)
+
+      val g = randomGraph(seed)
+      val full = ShortestPaths.dijkstra[Int, Double](g, 0)
+      val targets = Random(seed + 100).shuffle(full.keySet.toVector.sorted).take(5).toSet
+      val partial = ShortestPaths.dijkstraUntil[Int, Double](g, 0, targets.contains)
+      val reached = partial.keySet.intersect(targets)
+      withClue(s"seed $seed: ") {
+        reached.size shouldBe 1
+        costOf(partial, reached.head) shouldBe targets.map(costOf(full, _)).min
+      }
   }
 
   it should "stop immediately when the goal is the start" in {
     given Random = Random(4)
 
-    ShortestPaths.dijkstraTo[Int, Double](randomGraph(4), 0, 0).keySet shouldBe empty
+    ShortestPaths.dijkstraUntil[Int, Double](randomGraph(4), 0, _ == 0).keySet shouldBe empty
   }
 
   // The scaladoc says an unreachable goal gives the full tree, without the goal. Nothing stops
@@ -117,7 +135,7 @@ class DijkstraToSpec extends AnyFlatSpec with Matchers:
     given Random = Random(5)
 
     val g = randomGraph(5)
-    val partial = ShortestPaths.dijkstraTo[Int, Double](g, 0, Unreachable)
+    val partial = ShortestPaths.dijkstraUntil[Int, Double](g, 0, _ == Unreachable)
     partial.keySet should not contain Unreachable
     partial.keySet shouldBe ShortestPaths.dijkstra[Int, Double](g, 0).keySet
   }
@@ -131,13 +149,13 @@ class DijkstraToSpec extends AnyFlatSpec with Matchers:
       ShortestPaths.dijkstra[Int, Double](g, 0).keySet.max
     val costs = (0 until 20).map { s =>
       given Random = Random(s)
-      costOf(ShortestPaths.dijkstraTo[Int, Double](g, 0, goal), goal)
+      costOf(ShortestPaths.dijkstraUntil[Int, Double](g, 0, _ == goal), goal)
     }
     costs.distinct.size shouldBe 1
 
     def treeFor(seed: Int): String =
       given Random = Random(seed)
-      TraversalResult.pathTo(ShortestPaths.dijkstraTo[Int, Double](g, 0, goal))(goal).mkString(",")
+      TraversalResult.pathTo(ShortestPaths.dijkstraUntil[Int, Double](g, 0, _ == goal))(goal).mkString(",")
 
     treeFor(7) shouldBe treeFor(7)
   }

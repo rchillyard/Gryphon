@@ -100,8 +100,8 @@ perhaps the JVM one day with Valhalla's value types. Today's JVM cannot.
 
 These are tracked as the sub-issues of #248, roughly in order of payoff for effort:
 
-1. **Stop at the goal (#249).** `ShortestPaths.dijkstraTo` (Scala and Java) stops once the goal
-   is settled. `DijkstraBench`'s second table measures it. For random goals on random digraphs it
+1. **Stop at the goal (#249).** `ShortestPaths.dijkstraUntil` (Scala and Java) stops once a vertex
+   satisfying a goal predicate is settled. `DijkstraBench`'s second table measures it. For random goals on random digraphs it
    settles 34–60% of the vertices `dijkstra` reaches, and runs 1.6–2.9 times faster (laptop,
    1k–16k vertices).
 2. **Don't copy the result (#250).** The façade could return a read-only view over

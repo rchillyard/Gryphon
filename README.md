@@ -67,7 +67,7 @@ Sedgewick & Wayne, *Algorithms* (4th ed.):
 | 4.10 | Shortest paths in DAGs | `AcyclicShortestPaths` |
 | 4.11 | Shortest paths (Bellman–Ford) | `BellmanFord` |
 | — | Shortest path to one goal (A*) | `ShortestPaths.aStar` |
-| — | Shortest path to one goal (Dijkstra, stopping early) | `ShortestPaths.dijkstraTo` |
+| — | Shortest path to the nearest goal (Dijkstra, stopping early) | `ShortestPaths.dijkstraUntil` |
 
 Additionally, some algorithms and graph properties that are not directly covered in that chapter:
 
@@ -208,9 +208,10 @@ Two things to know before using it:
 - **The tree it returns is partial by design.** Only the region A* settled appears, which
   is the whole point of using it. An absent vertex does not mean unreachable.
 
-With no heuristic to hand, `ShortestPaths.dijkstraTo(graph, start, goal)` is Dijkstra that
-stops once the goal is settled. It returns the same cost to the goal as `dijkstra`, and its
-tree is partial in the same way. For a random goal it does about half the work: on random
+With no heuristic to hand, `ShortestPaths.dijkstraUntil(graph, start, _ == 143)` is Dijkstra
+that stops once a vertex satisfying the predicate is settled. The goal is a predicate, as it is
+for `bfs`, so it also finds the nearest of several targets. It returns the same cost to the
+vertex it stops at as `dijkstra`, and its tree is partial in the same way. For a random goal it does about half the work: on random
 digraphs in `DijkstraBench`, it settled 34–60% of the vertices `dijkstra` reached and ran
 1.6–2.9 times faster (#249).
 
@@ -400,7 +401,7 @@ the Java equivalent of `given Random` and makes the answer reproducible. See
 | `ShortestPaths.acyclic` | Linear-time shortest paths in a DAG |
 | `ShortestPaths.longestAcyclic` | Linear-time longest paths in a DAG |
 | `ShortestPaths.aStar` | Shortest path to one goal, guided by a consistent heuristic |
-| `ShortestPaths.dijkstraTo` | Shortest path to one goal: Dijkstra, stopping once the goal is settled |
+| `ShortestPaths.dijkstraUntil` | Shortest path to the nearest vertex satisfying a predicate: Dijkstra, stopping early |
 | `StronglyConnectedComponents` | Kosaraju's algorithm |
 
 ### Building a graph from a resource file
@@ -844,7 +845,7 @@ Map<Integer, WeightedEdge<Integer, Double>> spt3 =
 | `Graph.degree` / `maxDegree` / `meanDegree` | undirected |
 | `ShortestPaths.dijkstra` | directed |
 | `ShortestPaths.aStar` | directed |
-| `ShortestPaths.dijkstraTo` | directed |
+| `ShortestPaths.dijkstraUntil` | directed |
 | `ShortestPaths.bellmanFord` | directed |
 | `ShortestPaths.acyclic`, `longestAcyclic` | directed, and acyclic |
 | `MinimumSpanningTree.prim` | undirected |
@@ -1391,7 +1392,7 @@ measured, not reasoned about** — see the note after the table.
 | | methods |
 |---|---|
 | **Invariant** — same answer always | `order`, `size`, `edges`, `adjacencies`, `get`, `degree`, `inDegree`, `outDegree`, `maxDegree`, `meanDegree`, `numberOfSelfLoops`, `unbuild`, `isCyclic`, `isConnected`, `isBipartite`, `isDAG`, **`MST.kruskal`**, **`MST.boruvka`**, `ConnectedResult.partition`, `ConnectedResult.map`, `SCCResult.partition` |
-| **Varies — a seed pins it** | `adjacentVertices`, `filteredAdjacentVertices`, `filteredAdjacencies`, `adjacentEdges`, `dfs`, `dfsAll`, `bfs`, `vertexMappedTraversalDfs`/`Bfs`, `getConnexions`, `MST.prim`, `ShortestPaths.dijkstra`, `ShortestPaths.dijkstraTo`, `ShortestPaths.aStar`, `ShortestPaths.bellmanFord`, `StronglyConnectedComponents.kosaraju` (its `map`, not its `partition`), `TopologicalSort.sort`, `ConnectedResult.connexions` |
+| **Varies — a seed pins it** | `adjacentVertices`, `filteredAdjacentVertices`, `filteredAdjacencies`, `adjacentEdges`, `dfs`, `dfsAll`, `bfs`, `vertexMappedTraversalDfs`/`Bfs`, `getConnexions`, `MST.prim`, `ShortestPaths.dijkstra`, `ShortestPaths.dijkstraUntil`, `ShortestPaths.aStar`, `ShortestPaths.bellmanFord`, `StronglyConnectedComponents.kosaraju` (its `map`, not its `partition`), `TopologicalSort.sort`, `ConnectedResult.connexions` |
 | **Varies — a seed pins only half of it** | `ShortestPaths.acyclic`/`longestAcyclic`. Two orders decide the answer and they need separate handles: pass a **topological order** and a **`Random`**, and the result is fully determined |
 | **Varies — and no seed reaches it** | `DirectedGraph.topologicalOrder` itself, and the Java façade's `TopologicalSort.sort`, both of which read the memoized `lazy val` |
 

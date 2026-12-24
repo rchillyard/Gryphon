@@ -81,8 +81,14 @@ ratio can never come from a baseline that is fast because it is wrong. `ArrayDij
 yardstick and not a library algorithm: it handles `Int` vertices from 0 and `Double` weights
 only, and it must not migrate to `src/main`.
 
+A second table (#249) compares `dijkstra` with `dijkstraUntil` on the same graphs, over
+`BENCH_GOALS` goals (default 10) drawn at random from the vertices `dijkstra` reached. It reports
+the fraction of those vertices the goal-directed runs settled, and the ratio of the two times. For
+random goals both should be about a half and 2. `ArrayDijkstra` is not in this table: it has no
+goal, and the first table already measures the engine against it.
+
 Settings are environment variables, because Bench forks its JVM and `sbt -D...` does not reach
-it: `BENCH_SIZES`, `BENCH_DEGREES`, `BENCH_WARMUP`, `BENCH_REPS`.
+it: `BENCH_SIZES`, `BENCH_DEGREES`, `BENCH_WARMUP`, `BENCH_REPS`, `BENCH_GOALS`.
 
 **To profile it**, set `BENCH_PROFILE` to a number of seconds: the sweep is replaced by one graph
 on which Dijkstra runs in a loop, after generation and warm-up, so the profile is Dijkstra alone.

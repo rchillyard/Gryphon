@@ -455,6 +455,55 @@ private[java] object JavaFacadeBridge:
     edgeResultToJavaMap(result)
 
   // ---------------------------------------------------------------------------
+  // Dijkstra until a goal (#249) — Option 1 and Option 3
+  // ---------------------------------------------------------------------------
+
+  /**
+   * As `dijkstraDouble`, stopping at the nearest vertex satisfying `goal`. The map covers only the
+   * vertices settled before it; if no reachable vertex satisfies `goal`, it is the full tree.
+   *
+   * The goal arrives as a `Function` returning `java.lang.Boolean`, as `bfsUntil`'s does: the
+   * Java side passes `goal::test`.
+   */
+  def dijkstraUntilDouble[V](
+                                 @unused scalaGraph: AbstractGraph[V],
+                                 edges: JavaList[WeightedEdge[V, Double]],
+                                 start: V,
+                                 goal: JavaFunction[V, java.lang.Boolean],
+                                 jr: java.util.Random
+                         ): JavaMap[V, WeightedEdge[V, Double]] =
+    given Random = Random(jr)
+
+    given Ordering[Double] = scala.math.Ordering.Double.TotalOrdering
+
+    val weightedGraph = materialiseWeighted[V, Double](edges)
+    val result = ShortestPaths.dijkstraUntil[V, Double](weightedGraph, start, v => goal.apply(v).booleanValue())
+    edgeResultToJavaMap(result)
+
+  /** As `dijkstraCustom`, stopping once `goal` is settled; see `dijkstraUntilDouble`. */
+  def dijkstraUntilCustom[V, E](
+                                    @unused scalaGraph: AbstractGraph[V],
+                                    edges: JavaList[WeightedEdge[V, E]],
+                                    start: V,
+                                    goal: JavaFunction[V, java.lang.Boolean],
+                                    combineFn: JavaBinaryOperator[E],
+                                    zero: E,
+                                    comparator: JavaComparator[E],
+                                    jr: java.util.Random
+                            ): JavaMap[V, WeightedEdge[V, E]] =
+    given Random = Random(jr)
+
+    given Ordering[E] = Ordering.comparatorToOrdering(using comparator)
+
+    given Monoid[E] with
+      def empty: E = zero
+
+      def combine(x: E, y: E): E = combineFn.apply(x, y)
+    val weightedGraph = materialiseWeighted[V, E](edges)
+    val result = ShortestPaths.dijkstraUntil[V, E](weightedGraph, start, v => goal.apply(v).booleanValue())
+    edgeResultToJavaMap(result)
+
+  // ---------------------------------------------------------------------------
   // A* — Option 1: Double weights
   // ---------------------------------------------------------------------------
 

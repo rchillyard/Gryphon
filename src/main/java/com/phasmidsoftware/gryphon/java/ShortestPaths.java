@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Java façade for shortest-path algorithms on weighted directed graphs.
@@ -184,6 +185,139 @@ public class ShortestPaths {
                 graph.getScalaGraph(),
                 graph.edgeSnapshot(),
                 start, combine, zero, comparator, random);
+    }
+
+    // -------------------------------------------------------------------------
+    // Dijkstra until a goal — stops at the nearest vertex satisfying it (#249)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Runs Dijkstra's algorithm from {@code start}, stopping once a vertex satisfying
+     * {@code goal} is settled, on a graph whose edges carry {@code Double} weights.
+     *
+     * <p>{@link #dijkstra(WeightedGraph, Object)} settles every reachable vertex. When only one
+     * route is wanted, that is wasted work: for a random target, stopping when it is settled does
+     * about half of it. The cost to the vertex it stops at is the same either way.</p>
+     *
+     * <p>The goal is a predicate, as it is for {@link Graph#bfsUntil(Object, Predicate)}.
+     * Vertices are settled in order of cost, so this stops at the <em>nearest</em> vertex
+     * satisfying {@code goal}: pass {@code v -> v.equals(target)} for one destination, or any
+     * test for the nearest of several.</p>
+     *
+     * <p>With one destination and a good consistent heuristic, {@code aStar} usually settles
+     * fewer vertices still. This is the method for when there is none.</p>
+     *
+     * <p>The map covers only the vertices settled before the goal, so do not read an absent
+     * vertex as unreachable. If {@code goal} holds for {@code start}, the map is empty; if no
+     * reachable vertex satisfies it, the map is the full tree.</p>
+     *
+     * @param <V>   the vertex type.
+     * @param graph a directed {@code WeightedGraph<V, Double>}.
+     * @param start the source vertex.
+     * @param goal  the stopping condition.
+     * @return the SPT over the settled region; the start vertex is absent.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    public static <V> Map<V, WeightedEdge<V, Double>> dijkstraUntil(
+            WeightedGraph<V, Double> graph,
+            V start,
+            Predicate<V> goal) {
+        return dijkstraUntil(graph, start, goal, new Random());
+    }
+
+    /**
+     * Runs {@link #dijkstraUntil(WeightedGraph, Object, Predicate)}, drawing its adjacency order
+     * from {@code random}.
+     *
+     * <p>The cost to the nearest vertex satisfying {@code goal} is the same whatever the order.
+     * What the order settles is which of several equal-cost paths is recorded, which other
+     * vertices end up in the tree, and, where several satisfying vertices are equally near, which
+     * one it stops at. Supply a generator to fix all three.</p>
+     *
+     * @param <V>    the vertex type.
+     * @param graph  a directed {@code WeightedGraph<V, Double>}.
+     * @param start  the source vertex.
+     * @param goal   the stopping condition.
+     * @param random the generator determining adjacency order.
+     * @return the SPT over the settled region; the start vertex is absent.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    @SuppressWarnings("unchecked")
+    public static <V> Map<V, WeightedEdge<V, Double>> dijkstraUntil(
+            WeightedGraph<V, Double> graph,
+            V start,
+            Predicate<V> goal,
+            Random random) {
+        if (!graph.isDirected())
+            throw new IllegalStateException(
+                    "ShortestPaths.dijkstraUntil requires a directed graph");
+        return (Map<V, WeightedEdge<V, Double>>) (Map<?, ?>)
+                JavaFacadeBridge$.MODULE$.dijkstraUntilDouble(
+                        graph.getScalaGraph(),
+                        (List) graph.edgeSnapshot(),
+                        start,
+                        goal::test,
+                        random);
+    }
+
+    /**
+     * Runs {@link #dijkstraUntil(WeightedGraph, Object, Predicate)} with a custom edge attribute type.
+     *
+     * <p>As with {@code dijkstra}, {@code combine} and {@code zero} are needed because path costs
+     * accumulate.</p>
+     *
+     * @param <V>        the vertex type.
+     * @param <E>        the edge attribute type.
+     * @param graph      a directed {@code WeightedGraph<V, E>}.
+     * @param start      the source vertex.
+     * @param goal       the stopping condition.
+     * @param combine    accumulates two costs into one.
+     * @param zero       the identity element for {@code combine}.
+     * @param comparator orders costs.
+     * @return the SPT over the settled region; the start vertex is absent.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    public static <V, E> Map<V, WeightedEdge<V, E>> dijkstraUntil(
+            WeightedGraph<V, E> graph,
+            V start,
+            Predicate<V> goal,
+            BinaryOperator<E> combine,
+            E zero,
+            Comparator<E> comparator) {
+        return dijkstraUntil(graph, start, goal, combine, zero, comparator, new Random());
+    }
+
+    /**
+     * Runs {@link #dijkstraUntil(WeightedGraph, Object, Predicate, BinaryOperator, Object, Comparator)},
+     * drawing its adjacency order from {@code random}.
+     *
+     * @param <V>        the vertex type.
+     * @param <E>        the edge attribute type.
+     * @param graph      a directed {@code WeightedGraph<V, E>}.
+     * @param start      the source vertex.
+     * @param goal       the stopping condition.
+     * @param combine    accumulates two costs into one.
+     * @param zero       the identity element for {@code combine}.
+     * @param comparator orders costs.
+     * @param random     the generator determining adjacency order.
+     * @return the SPT over the settled region; the start vertex is absent.
+     * @throws IllegalStateException if {@code graph} is undirected.
+     */
+    public static <V, E> Map<V, WeightedEdge<V, E>> dijkstraUntil(
+            WeightedGraph<V, E> graph,
+            V start,
+            Predicate<V> goal,
+            BinaryOperator<E> combine,
+            E zero,
+            Comparator<E> comparator,
+            Random random) {
+        if (!graph.isDirected())
+            throw new IllegalStateException(
+                    "ShortestPaths.dijkstraUntil requires a directed graph");
+        return JavaFacadeBridge$.MODULE$.dijkstraUntilCustom(
+                graph.getScalaGraph(),
+                graph.edgeSnapshot(),
+                start, goal::test, combine, zero, comparator, random);
     }
 
     // -------------------------------------------------------------------------

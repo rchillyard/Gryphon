@@ -377,6 +377,34 @@ abstract class CumulativeDirectedTraversal[V, E: {Monoid, Ordering}]
 case class DijkstraTraversal[V, E: {Monoid, Ordering}]()
         extends CumulativeDirectedTraversal[V, E]
 
+/**
+ * Dijkstra's traversal, stopping once a vertex satisfying `goal` is settled (#249).
+ *
+ * `DijkstraTraversal` settles everything reachable, which is the single-source answer. A caller
+ * who wants one route pays for all of them; on a random goal, stopping when it is settled does
+ * about half the work. The engine tests the goal after dequeue, so the vertex it stops at has its
+ * final cost, the same as `DijkstraTraversal` reports.
+ *
+ * The goal is a predicate, as it is for `bfs`. Since vertices are settled in order of cost, the
+ * vertex it stops at is the '''nearest''' one satisfying `goal`: `_ == target` for one
+ * destination, or any test at all for the nearest of several.
+ *
+ * `AStarTraversal` with a zero heuristic would stop in the same place, but its frontier ordering
+ * adds `h(v)` on every comparison, which for a boxed `E` allocates. This keeps Dijkstra's
+ * ordering, by cost alone, and changes only the stopping rule.
+ *
+ * If no reachable vertex satisfies `goal`, nothing stops the traversal early, and the result is
+ * the full tree.
+ *
+ * @param goal the stopping condition, tested on each vertex as it is settled.
+ * @tparam V the vertex type.
+ * @tparam E the edge-weight type; must have `Monoid` and `Ordering`.
+ */
+case class GoalDijkstraTraversal[V, E: {Monoid, Ordering}](goal: V => Boolean)
+        extends CumulativeDirectedTraversal[V, E]:
+
+  override protected def isGoal(v: V): Boolean = goal(v)
+
 // ============================================================
 // A*
 // ============================================================

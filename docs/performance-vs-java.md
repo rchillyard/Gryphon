@@ -106,8 +106,13 @@ These are tracked as the sub-issues of #248, roughly in order of payoff for effo
    1k–16k vertices).
 2. **Don't copy the result (#250).** The façade could return a read-only view over
    `TraversalResult` instead of copying it into a new map.
-3. **Number the vertices (#235).** Arrays would then replace hashing for any vertex type, not only
-   densely numbered `Int`s (#242, Visitor#72).
+3. **Number the vertices (#235).** A weighted traversal now numbers the vertices once, lazily,
+   and runs on the numbers, so arrays replace hashing for any vertex type, not only densely
+   numbered `Int`s (#242, Visitor#72). `DijkstraBench`'s third table compares it with the old
+   vertex-keyed path, still available as `runDirect`: it is 1.2–1.8 times faster, for `Int` and
+   `String` vertices alike (laptop, 1k–64k vertices). A profile at 64k vertices and degree 16
+   shows hash lookups all but gone; what remains is the priority queue, tuple and `Option`
+   allocation, boxing, and building the immutable result map.
 4. **A primitive cost path for `Double` (#251).** A `CheapestEdges` backed by a `double[]`,
    selected by a given when `E` is `Double`, would remove the boxed `combine` and `compare`.
 

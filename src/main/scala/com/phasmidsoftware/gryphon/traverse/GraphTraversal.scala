@@ -1,9 +1,10 @@
 package com.phasmidsoftware.gryphon.traverse
 
 import cats.kernel.Monoid
-import com.phasmidsoftware.gryphon.core.{AttributedDirectedEdge, DenseVertices, Edge, EvaluableGraphNeighboursTraversal, Traversable, TraversalResult, UndirectedEdge, VertexTraversalResult}
+import com.phasmidsoftware.gryphon.core.{AttributedDirectedEdge, Edge, EvaluableGraphNeighboursTraversal, Traversable, TraversalResult, UndirectedEdge, VertexTraversalResult}
 // Visitor's own Monoid is hidden so that the wildcard does not make it ambiguous with Cats'.
 import com.phasmidsoftware.visitor.core.{*, given}
+import scala.annotation.unused
 import scala.util.Random
 
 /**
@@ -178,56 +179,65 @@ object BFSTraversal:
 // ============================================================
 
 /**
- * Abstract base class for weighted graph traversals using a tuple `(E, V)` frontier.
+ * Abstract base class for the weighted graph traversals: Dijkstra, A* and Prim.
  *
- * Encapsulates the shared structure of Dijkstra and Prim: both use an
- * `IndexedPrioQueue[(E, V)]` frontier keyed by vertex, a bookkeeping `CostUpdate`, and
- * a [[CheapestEdges]] table of cost and predecessor edge per vertex, written only by `CostUpdate`.
+ * Encapsulates their shared structure: an `IndexedPrioQueue` frontier of `(cost, node)` elements
+ * with one entry per node, a bookkeeping `CostUpdate`, and a [[CheapestEdges]] table of cost and
+ * predecessor edge per node, written only by `CostUpdate`.
  *
- * The context bound is `E: {Monoid, Ordering}` — both algorithms need a seed
- * cost (`Zero.identity`) and a cost ordering (`Ordering`). Only Dijkstra
- * additionally needs `Monoid.combine` for path cost accumulation; Prim
- * never accumulates costs and so extends this class directly with `E: {Monoid, Ordering}`.
- * `DijkstraTraversal` extends this with the additional `Monoid` bound.
+ * ==Nodes, and the two ways to run (#235)==
  *
- * Concrete subclasses differ in exactly three ways:
+ * The traversal is written once, over a node type that [[FrontierNodes]] supplies:
+ *
+ *  - [[run]] numbers the graph's vertices, using the `VertexIndex` its `VertexMap` builds once,
+ *    and traverses the numbers. The queue's index, the visited set and `CheapestEdges` are then
+ *    arrays, and the adjacencies come from compressed arrays, so no vertex is hashed during the
+ *    traversal. Every `ShortestPaths` method and `MST.prim` use this.
+ *  - [[runDirect]] traverses the vertices themselves, keyed by hash, as every weighted traversal
+ *    did until #235. It is slower, and every step is in terms of the graph's own vertices, which
+ *    makes it the clearer one to read. It is also the reference the numbered form is tested
+ *    against.
+ *
+ * Both report in vertices, and both give the same costs. For a fixed seed they may record
+ * different edges among several of equal cost, because they draw adjacencies in different orders.
+ *
+ * The context bound is `E: {Monoid, Ordering}` — all three need a seed cost (`Monoid.empty`) and
+ * a cost ordering. Dijkstra and A* also use `Monoid.combine` to accumulate path cost; Prim never
+ * does.
+ *
+ * Concrete subclasses differ in:
  *   - `edgeCost` — how the frontier cost is computed from an edge:
- *     cumulative (`Monoid.combine`) for Dijkstra; edge weight only for Prim.
- *   - `destination` — how the destination vertex is extracted from an edge:
- *     always `e.black` for directed; `e.other(v)` for undirected.
+ *     cumulative (`Monoid.combine`) for Dijkstra and A*; edge weight only for Prim.
  *   - `filterEdge` — which edges are admitted and what concrete `R` type they have:
- *     only `AttributedDirectedEdge` for Dijkstra; all edges for Prim.
+ *     only `AttributedDirectedEdge` for Dijkstra and A*; all edges for Prim.
+ *   - `priority` and `isGoal`, which only A* and the goal-directed Dijkstra override.
  *
- * NOTE on lazy evaluation: `ev._1` and `ev._2` must be extracted via strict `val`
+ * Until #235 a subclass also said how to find an edge's destination, `e.black` or `e.other(v)`.
+ * It no longer needs to: the destination is the adjacency's far end, which `Adjacency.vertex`
+ * already gives, flipped for an undirected edge, and which the index numbers once per graph.
+ *
+ * NOTE on lazy evaluation: `en._1` and `en._2` must be extracted via strict `val`
  * with explicit type ascriptions inside the expansion that `Neighbours` and
  * `CostUpdate` share (#231). Using tuple pattern matching
- * `val (accCost, v) = ev` can generate a lazy binding that captures incorrectly
+ * `val (accCost, n) = en` can generate a lazy binding that captures incorrectly
  * when the resulting `Iterator` is consumed lazily, causing `edgeCost` to receive
  * `zero` instead of the actual accumulated cost (a Heisenbug).
  *
  * @tparam V the vertex type.
- * @tparam E the edge-weight type; must have Zero and Ordering.
+ * @tparam E the edge-weight type; must have Monoid and Ordering.
  * @tparam R the result type; must be a subtype of Edge[V, E].
  */
 abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
         extends GraphTraversal[V, E, R]:
 
   /**
-   * Computes the frontier cost for a neighbour reachable via `e` from a node
+   * Computes the frontier cost for a neighbour reachable via `e` from a vertex `v`
    * settled at `accCost`.
    *
    * Dijkstra: `Monoid[E].combine(accCost, e.attribute)` — cumulative path cost.
    * Prim:     `e.attribute`                              — edge weight only.
    */
   protected def edgeCost(accCost: E, e: Edge[V, E], v: V): E
-
-  /**
-   * Extracts the destination vertex from edge `e`, viewed from vertex `v`.
-   *
-   * Dijkstra: always `e.black`.
-   * Prim:     `e.other(v)` for undirected edges, `e.black` for directed.
-   */
-  protected def destination(v: V, e: Edge[V, E]): V
 
   /**
    * Admits an edge and casts it to the concrete result type `R`, or rejects it.
@@ -238,18 +248,41 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
   protected def filterEdge(e: Edge[V, E]): Option[R]
 
   /**
-   * The order the frontier is kept in.
+   * The priority, on the frontier, of a vertex `v` known at cost `g`.
    *
-   * Dijkstra and Prim compare by the cost component alone, which is this default. A* overrides it
-   * to compare by `g + h(v)`, while the frontier element still carries the true `g` -- that, and
-   * the goal below, are the whole difference between A* and Dijkstra, which is why they are seams
-   * here rather than literals in `run`.
+   * Dijkstra and Prim order the frontier by cost alone, which is this default. A* overrides it
+   * with `g + h(v)`, while the frontier element still carries the true `g` -- that, and the goal
+   * below, are the whole difference between A* and Dijkstra, which is why they are seams here
+   * rather than literals in `run`.
    *
-   * An override must agree with `Ordering[E]` about which of two entries for the SAME vertex is
+   * An override must agree with `Ordering[E]` about which of two costs for the SAME vertex is
    * better, because `CostUpdate` records an improvement, by `Ordering[E]`, for the same offer the
-   * queue lowers its entry for, by this ordering. A* satisfies that: `h(v)` is constant for a given `v`, so a
-   * decrease in `g` is a decrease in `g + h(v)`.
+   * queue lowers its entry for, by this priority. A* satisfies that: `h(v)` is constant for a
+   * given `v`, so a decrease in `g` is a decrease in `g + h(v)`.
+   *
+   * Until #235 this seam was `frontierOrdering`, an `Ordering[(E, V)]`. A priority of a cost and a
+   * vertex serves both forms of [[run]] without building a pair per comparison.
    */
+  protected def priority(g: E, @unused v: V): E = g
+
+  /**
+   * The far end of edge `e`, viewed from vertex `v`.
+   *
+   * No longer used: since #235 the far end comes from the adjacency, which already knows it.
+   * Kept, and given a default, only so that 1.17.x stays binary compatible.
+   */
+  @deprecated("unused since #235: the far end comes from the adjacency", "1.17.5")
+  protected def destination(v: V, e: Edge[V, E]): V = e match
+    case ue: UndirectedEdge[V, E] => ue.other(v)
+    case de => de.black
+
+  /**
+   * The frontier ordering of a (cost, vertex) pair.
+   *
+   * No longer used: since #235 the frontier is ordered by [[priority]], and overriding this
+   * has no effect. Kept only so that 1.17.x stays binary compatible.
+   */
+  @deprecated("unused since #235: override priority instead", "1.17.5")
   protected def frontierOrdering: Ordering[(E, V)] = Ordering.by(_._1)
 
   /**
@@ -263,72 +296,109 @@ abstract class WeightedTraversal[V, E: {Monoid, Ordering}, R <: Edge[V, E]]
    */
   protected def isGoal(v: V): Boolean = false
 
+  /**
+   * Runs the traversal from `start` on `graph`, over the graph's numbered vertices (#235).
+   *
+   * A `graph` without a vertex index, which can only be a `Traversable` implemented outside this
+   * library, is traversed directly, as by [[runDirect]].
+   *
+   * @param graph  the graph to traverse.
+   * @param start  the starting vertex.
+   * @param random controls adjacency ordering.
+   * @return a `TraversalResult[V, R]` mapping each settled vertex to its result.
+   * @throws GraphException if `start` is not a vertex of `graph`.
+   */
   def run(graph: Traversable[V])(start: V)(using random: Random = Random()): TraversalResult[V, R] =
-    val zero = summon[Monoid[E]]
+    runWith(FrontierNodes.of(graph), start)
 
-    // cheapest: the cheapest known cost and incoming edge per vertex (typed as R for cast-free
-    // access), with start known at zero and no edge. Written only by CostUpdate (#233).
-    val cheapest: CheapestEdges[V, E, R] = CheapestEdges(start, zero.empty)
+  /**
+   * Runs the traversal from `start` on `graph`, over the graph's own vertices (#235).
+   *
+   * This is the traversal as it was before vertices were numbered: the queue's index, the visited
+   * set and the table of cheapest edges are keyed by vertex, and the adjacencies come from
+   * `filteredAdjacencies`. It gives the same costs as [[run]], more slowly. Use it to read or
+   * step through the algorithm in the graph's own terms, or as a reference to check [[run]]
+   * against.
+   *
+   * @param graph  the graph to traverse.
+   * @param start  the starting vertex.
+   * @param random controls adjacency ordering.
+   * @return a `TraversalResult[V, R]` mapping each settled vertex to its result.
+   */
+  def runDirect(graph: Traversable[V])(start: V)(using random: Random = Random()): TraversalResult[V, R] =
+    runWith(FrontierNodes.direct(graph), start)
 
-    // Ordering: by default the cost component only; A* compares by g + h(v). See frontierOrdering.
-    given Ordering[(E, V)] = frontierOrdering
+  /**
+   * The traversal, over whatever nodes `nodes` supplies.
+   *
+   * @param nodes the frontier's nodes: the vertices, or their numbers.
+   * @param start the starting vertex.
+   * @tparam N the node type.
+   */
+  private def runWith[N](nodes: FrontierNodes[V, N], start: V)(using random: Random): TraversalResult[V, R] =
+    val zero: E = summon[Monoid[E]].empty
+    val first: N = nodes.node(start)
 
-    // Evaluable: when (cost, v) is settled, return its predecessor edge.
-    given Evaluable[(E, V), R] with
-      def evaluate(ev: (E, V)): Option[R] = cheapest.edgeTo(ev._2)
+    // cheapest: the cheapest known cost and incoming edge per node (typed as R for cast-free
+    // access), with the start known at zero and no edge. Written only by CostUpdate (#233).
+    val cheapest: CheapestEdges[N, E, R] = nodes.cheapestEdges[E, R](first, zero)
+
+    // Ordering: by priority, which is the cost alone except for A*'s g + h(v). See priority.
+    given Ordering[(E, N)] = Ordering.by((en: (E, N)) => priority(en._1, nodes.vertex(en._2)))
+
+    // Evaluable: when (cost, n) is settled, return its predecessor edge.
+    given Evaluable[(E, N), R] with
+      def evaluate(en: (E, N)): Option[R] = cheapest.edgeTo(en._2)
 
     // The one walk of a settled node's adjacencies: each admitted edge with the neighbour's cost
-    // and destination. Neighbours and CostUpdate both read it, and SettledExpansion sees that it
+    // and node. Neighbours and CostUpdate both read it, and SettledExpansion sees that it
     // is made once per settled node rather than once for each of them (#231).
-    // IMPORTANT: use ev._1 / ev._2, not pattern matching, to avoid lazy binding bug.
+    // IMPORTANT: use en._1 / en._2, not pattern matching, to avoid lazy binding bug.
     // The list is strict, which also keeps accCost from being captured by a lazy iterator.
-    val expansion: SettledExpansion[(E, V), (E, V, R)] = SettledExpansion { (ev: (E, V)) =>
-      val accCost: E = ev._1
-      val v: V = ev._2
-      graph.filteredAdjacencies(_ => true)(v)
-              .flatMap(_.maybeEdge[E])
-              .flatMap(filterEdge)
-              .map(e => (edgeCost(accCost, e, v), destination(v, e), e))
+    val expansion: SettledExpansion[(E, N), (E, N, R)] = SettledExpansion { (en: (E, N)) =>
+      val accCost: E = en._1
+      val v: V = nodes.vertex(en._2)
+      nodes.adjacencies(en._2)
+              .flatMap(wa => wa._2.maybeEdge[E].flatMap(filterEdge).map(e => (edgeCost(accCost, e, v), wa._1, e)))
               .toList
     }
 
-    // Neighbours: expand (accCost, v) into (newCost, neighbour) pairs. Its only side effect is
+    // Neighbours: expand (accCost, n) into (newCost, neighbour) pairs. Its only side effect is
     // that expansion remembers the walk for CostUpdate; all bookkeeping is owned by CostUpdate.
-    given Neighbours[(E, V), (E, V)] with
-      def neighbours(ev: (E, V)): Iterator[(E, V)] =
-        expansion.expandFor(ev).iterator.map(x => (x._1, x._2))
+    given Neighbours[(E, N), (E, N)] with
+      def neighbours(en: (E, N)): Iterator[(E, N)] =
+        expansion.expandFor(en).iterator.map(x => (x._1, x._2))
 
-    // CostUpdate: after settling (cost, v), re-check each neighbour, from the expansion Neighbours
+    // CostUpdate: after settling (cost, n), re-check each neighbour, from the expansion Neighbours
     // has just made for the same node (#231), so in the same order the frontier was offered them.
     // Owns all writes to cheapest, whose relax makes the decision:
     //   - w not yet known: first discovery — record its cost and edge.
     //   - w known at oldCost, improved on, and w in frontier — record the new cost and edge.
     //   - otherwise:    no-op.
     // The queue itself needs no help: the engine offers every (newCost, w), and an
-    // IndexedPrioQueue keyed by vertex lowers w's entry when the offer is cheaper (Visitor#62).
+    // IndexedPrioQueue keyed by node lowers w's entry when the offer is cheaper (Visitor#62).
     // The contains guard still matters: for Prim, a settled vertex can be offered a cheaper
     // edge, and its predecessor must not change.
-    given CostUpdate[(E, V), IndexedPrioQueue] with
-      def update(frontier: IndexedPrioQueue[(E, V)], ev: (E, V)): IndexedPrioQueue[(E, V)] =
+    given CostUpdate[(E, N), IndexedPrioQueue] with
+      def update(frontier: IndexedPrioQueue[(E, N)], en: (E, N)): IndexedPrioQueue[(E, N)] =
         // The frontier is not changed here, so one membership test serves every neighbour.
-        val open: (E, V) => Boolean = (oldCost, w) => frontier.contains((oldCost, w))
-        expansion.reuse(ev).foreach(x => cheapest.relax(x._2, x._1, x._3)(open))
+        val open: (E, N) => Boolean = (oldCost, w) => frontier.contains((oldCost, w))
+        expansion.reuse(en).foreach(x => cheapest.relax(x._2, x._1, x._3)(open))
         frontier
 
-    // A node of the frontier is the vertex, not the (cost, vertex) pair: one entry per vertex,
-    // and the visited set bestFirstWeighted builds from this identity agrees with the queue.
-    // For a graph whose vertices are densely numbered Ints, the identity is the dense one, and
-    // the queue's index and the visited set are arrays rather than hash maps (#242).
-    given NodeIdentity[(E, V)] = DenseVertices.identityFor[E, V](graph)
-    given IndexedPrioQueue[(E, V)] = IndexedPrioQueue.empty[(E, V)]
+    // A node of the frontier is the node, not the (cost, node) pair: one entry per node, and the
+    // visited set bestFirstWeighted builds from this identity agrees with the queue. For numbered
+    // nodes the identity is Visitor's dense one, and both are arrays (Visitor#72).
+    given NodeIdentity[(E, N)] = nodes.identity[E]
+    given IndexedPrioQueue[(E, N)] = IndexedPrioQueue.empty[(E, N)]
 
-    val visitor: Visitor[(E, V), Mapped[(E, V), R], QueueJournal[((E, V), Option[R])]] =
-      JournaledVisitor.withQueueJournal[(E, V), R]
-    val result = Traversal.bestFirstWeighted((zero.empty, start), visitor, ev => isGoal(ev._2))
+    val visitor: Visitor[(E, N), Mapped[(E, N), R], QueueJournal[((E, N), Option[R])]] =
+      JournaledVisitor.withQueueJournal[(E, N), R]
+    val result = Traversal.bestFirstWeighted((zero, first), visitor, en => isGoal(nodes.vertex(en._2)))
 
-    // Unwrap tuple keys; source vertex has no predecessor so it's filtered by collect.
+    // Back from nodes to vertices; the start has no predecessor, so collect drops it.
     VertexTraversalResult(
-      result.result.iterator.collect { case ((_, v), Some(e)) => v -> e }.toMap
+      result.result.iterator.collect { case ((_, n), Some(e)) => nodes.vertex(n) -> e }.toMap
     )
 
 // ============================================================
@@ -367,7 +437,8 @@ abstract class CumulativeDirectedTraversal[V, E: {Monoid, Ordering}]
   protected def edgeCost(accCost: E, e: Edge[V, E], v: V): E =
     summon[Monoid[E]].combine(accCost, e.attribute)
 
-  protected def destination(v: V, e: Edge[V, E]): V =
+  @deprecated("unused since #235: the far end comes from the adjacency", "1.17.5")
+  override protected def destination(v: V, e: Edge[V, E]): V =
     e.black
 
   protected def filterEdge(e: Edge[V, E]): Option[AttributedDirectedEdge[V, E]] = e match
@@ -445,6 +516,10 @@ case class AStarTraversal[V, E: {Monoid, Ordering}](goal: V, heuristic: V => E)
 
   // f = g + h(v). The element keeps the true g, which is what CostUpdate relaxes on; only the
   // comparison adds h. Since h(v) is fixed for a given v, the two agree about improvements.
+  override protected def priority(g: E, v: V): E =
+    summon[Monoid[E]].combine(g, heuristic(v))
+
+  @deprecated("unused since #235: override priority instead", "1.17.5")
   override protected def frontierOrdering: Ordering[(E, V)] =
     Ordering.by((gv: (E, V)) => summon[Monoid[E]].combine(gv._1, heuristic(gv._2)))
 
@@ -475,7 +550,8 @@ case class PrimTraversal[V, E: {Monoid, Ordering}]()
   protected def edgeCost(accCost: E, e: Edge[V, E], v: V): E =
     e.attribute
 
-  protected def destination(v: V, e: Edge[V, E]): V = e match
+  @deprecated("unused since #235: the far end comes from the adjacency", "1.17.5")
+  override protected def destination(v: V, e: Edge[V, E]): V = e match
     case ue: UndirectedEdge[V, E] => ue.other(v)
     case de => de.black
 

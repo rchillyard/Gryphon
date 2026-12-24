@@ -31,10 +31,11 @@ case class VertexMap[V](map: Map[V, Vertex[V]]) extends Traversable[V]:
   def order: Int = map.size
 
   /**
-   * Whether the vertices are densely numbered `Int`s, so that a weighted traversal may keep its
-   * bookkeeping in arrays: see [[DenseVertices]] (#242). Worked out once, when first asked.
+   * The vertices numbered `0 … n-1`, with the adjacencies in compressed form, so that a weighted
+   * traversal can keep its bookkeeping in arrays: see [[VertexIndex]] (#235). Built once, when a
+   * traversal first asks for it; the map is immutable, so it never goes stale.
    */
-  private[gryphon] lazy val denselyNumbered: Boolean = DenseVertices.qualifies(map.keys)
+  private[gryphon] lazy val index: VertexIndex[V] = VertexIndex(map)
 
   // There is no `M` here any more, and no `edgeCount` behind it. The counter was a `var` on an
   // otherwise immutable structure: `+` incremented it on the *receiver* — a value the caller still

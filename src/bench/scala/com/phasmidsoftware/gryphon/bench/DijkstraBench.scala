@@ -6,7 +6,8 @@ package com.phasmidsoftware.gryphon.bench
 
 import com.phasmidsoftware.gryphon.adjunct.DirectedGraph
 import com.phasmidsoftware.gryphon.bench.RandomGraph.Density.MeanDegree
-import com.phasmidsoftware.gryphon.traverse.ShortestPaths
+import com.phasmidsoftware.gryphon.core.{Directed, EdgeType, Triplet, Vertex}
+import com.phasmidsoftware.gryphon.traverse.{DijkstraTraversal, ShortestPaths}
 import java.nio.file.Paths
 import jdk.jfr.{Configuration, Recording}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -80,6 +81,14 @@ import scala.util.Random
  * of a full run, the median time of a run to one goal (averaged over the goals), the fraction of
  * the reached vertices that the goal-directed runs settled, and the ratio of the two times. For
  * random goals the fraction should be about a half, and the ratio about 2.
+ *
+ * ==Numbering the vertices (#235)==
+ *
+ * A third table times `DijkstraTraversal.run`, which traverses the graph's numbered vertices and
+ * is what every `ShortestPaths` method uses, against `runDirect`, which traverses the vertices
+ * themselves, keyed by hash, as every weighted traversal did before #235. It does so twice per
+ * graph: with the generator's `Int` vertices, and with a copy whose vertices are renamed to
+ * `String`s, the case numbering is mainly for. The gain column is direct over numbered.
  *
  * Nothing here is asserted except that every run reached the same vertices, and that the
  * baseline agrees with Gryphon: checks that the timings compare like with like, not performance
@@ -177,6 +186,41 @@ class DijkstraBench extends AnyFlatSpec with should.Matchers:
       val settled = partials.head._2 / reachable.size
       info(f"$n%7d $d%3d ${reachable.size}%8d ${ms(fullMedian)}%9.1f ${goalMedian / 1e6}%11.1f $settled%8.2f ${fullMedian / goalMedian}%6.1f")
   }
+
+  it should "report the saving from numbering the vertices (#235)" in {
+    if profileSeconds > 0 then cancel("BENCH_PROFILE is set, so the profiling loop runs instead")
+    info(f"${"n"}%7s ${"d"}%3s ${"Int num ms"}%11s ${"direct ms"}%10s ${"gain"}%5s ${"String num ms"}%14s ${"direct ms"}%10s ${"gain"}%5s")
+    for d <- degrees; n <- sizes do
+      val (g, _) = graph(n, d)
+      val s = start(g)
+      val named = stringCopy(g)
+      val (intNumbered, intDirect) = numberedAgainstDirect(g, s)
+      val (stringNumbered, stringDirect) = numberedAgainstDirect(named, s"v$s")
+      info(f"$n%7d $d%3d ${ms(intNumbered)}%11.1f ${ms(intDirect)}%10.1f ${intDirect.toDouble / intNumbered}%5.1f ${ms(stringNumbered)}%14.1f ${ms(stringDirect)}%10.1f ${stringDirect.toDouble / stringNumbered}%5.1f")
+  }
+
+  /**
+   * Median times of Dijkstra over numbered vertices (`run`, which every `ShortestPaths` method
+   * uses) and over the vertices themselves (`runDirect`), on one graph, interleaved.
+   */
+  private def numberedAgainstDirect[V](g: DirectedGraph[V, Double], s: V): (Long, Long) =
+    val traversal = DijkstraTraversal[V, Double]()
+
+    def time(f: => Any): Long =
+      val t0 = System.nanoTime()
+      val _ = f
+      System.nanoTime() - t0
+
+    for _ <- 1 to warmup do
+      traversal.run(g)(s)
+      traversal.runDirect(g)(s)
+    val (numbered, direct) = (1 to reps).map(_ => (time(traversal.run(g)(s)), time(traversal.runDirect(g)(s)))).unzip
+    (numbered.sorted.apply(numbered.size / 2), direct.sorted.apply(direct.size / 2))
+
+  /** The same graph with each vertex `i` renamed `"vi"`: vertices that cannot be dense `Int`s. */
+  private def stringCopy(g: DirectedGraph[Int, Double]): DirectedGraph[String, Double] =
+    val triplets = g.edges.toSeq.map(e => Triplet[String, Double, EdgeType](s"v${e.white}", s"v${e.black}", Some(e.attribute), Directed))
+    DirectedGraph.triplesToTryGraph[String, Double](Vertex.createWithSet)(triplets).get
 
   /** One `dijkstraUntil` run: elapsed nanoseconds and the number of vertices settled. */
   private def runTo(g: DirectedGraph[Int, Double], s: Int, goal: Int): (Long, Int) =

@@ -1122,10 +1122,10 @@ classDiagram
         <<abstract>>
         IndexedPrioQueue frontier
         +edgeCost(acc, e, v) E
-        +destination(v, e) V
         +filterEdge(e) Option~R~
-        +frontierOrdering Ordering
+        +priority(g, v) E
         +isGoal(v) Boolean
+        +runDirect(graph)(start) TraversalResult
     }
     class CumulativeDirectedTraversal~V,E~ {
         <<abstract>>
@@ -1159,12 +1159,18 @@ classDiagram
 
 Two things are worth reading off it.
 
-**A\* differs from Dijkstra in exactly two members.** `frontierOrdering` and `isGoal` are
-seams on `WeightedTraversal` precisely so that it can: the ordering becomes `g + h(v)` while
+**A\* differs from Dijkstra in exactly two members.** `priority` and `isGoal` are
+seams on `WeightedTraversal` precisely so that it can: the priority becomes `g + h(v)` while
 the frontier element still carries the true `g`, and the goal stops the search once that
-vertex is settled. Everything else — neighbours, cost updates, the frontier keyed by vertex, the
-predecessor and best-cost maps — is shared and untouched. `CumulativeDirectedTraversal` holds the three
+vertex is settled. Everything else — neighbours, cost updates, the frontier, the
+predecessor and best-cost tables — is shared and untouched. `CumulativeDirectedTraversal` holds the
 members Dijkstra and A\* share *of necessity* rather than by coincidence.
+
+**`run` numbers the vertices; `runDirect` does not** ([#235](https://github.com/rchillyard/Gryphon/issues/235)).
+`run` works on the numbers `0` to `n - 1` that the graph assigns its vertices once, lazily, so the
+frontier, the visited set and the best-cost table are arrays, whatever the vertex type. `runDirect`
+keys the same traversal by the vertices themselves, in hash tables. Both give a valid result;
+for a fixed seed, ties may be broken differently.
 
 **Prim sits beside them, not under them**, because its frontier priority is the edge weight
 rather than a cumulative cost. That one method is the whole difference, and it is why Prim
@@ -1567,6 +1573,7 @@ sbt test
 | 1.17.2 | **Dijkstra, A\* and Prim walk each settled vertex's adjacencies once, not twice** ([#236](https://github.com/rchillyard/Gryphon/issues/236)). After 1.17.1 a profile of `DijkstraBench` at 64,000 vertices and degree 16 put a quarter of the time in `WeightedTraversal`'s `CostUpdate`, and half of that was work already done: Visitor's engine asks its `Neighbours` what to offer the frontier and then its `CostUpdate` what bookkeeping to do about the same neighbours, and each of them filtered and costed the vertex's edges for itself, shuffling a second `RandomIterator` for an order nobody needed ([#231](https://github.com/rchillyard/Gryphon/issues/231)). A small `SettledExpansion` now makes the walk once and hands it to both, recognising the node by reference and expanding afresh for any other, so a different call sequence would cost time and never correctness. `CostUpdate` falls from 22.6% to 12.8% of the profile and the median from about 900 ms to about 710 ms; through the Java façade, on a Java user's benchmark at 5,000 vertices and degree 30, its share falls from 31% to 17%. Doing this in Visitor instead was considered and declined: the engine could hand `CostUpdate` the neighbours it offered, but those are `(cost, vertex)` pairs, and `CostUpdate` also needs the edge each came by. **The bookkeeping is one tested class** ([#233](https://github.com/rchillyard/Gryphon/issues/233)). The parallel `bestCost` and `pred` maps, which always changed together, are one `CheapestEdges` table, and the decision about each neighbour (record a first discovery; on a strict improvement, update only if the frontier still holds the vertex, as Prim requires) is its `relax`, with tests of its own. This is for clarity, not speed: it was expected to save hashing and measurably does not, because the remaining cost of a lookup is memory traffic on boxed vertex keys rather than the number of hash calls. Removing that means numbering the vertices ([#235](https://github.com/rchillyard/Gryphon/issues/235)). Binary-compatible with 1.17.1; see *Migrating to 1.17.2* below for the one observable change |
 | 1.17.3 | **The same code as 1.17.2, published by mistake** ([#240](https://github.com/rchillyard/Gryphon/issues/240)). The release steps meant for Visitor 1.12.1 ran in this repository instead. Every class and TASTy file is identical to 1.17.2's, and so is the Visitor dependency (1.12.0); only the version in the manifest differs. Use either |
 | 1.17.4 | **Dijkstra, A\* and Prim stop hashing vertices when the vertices are numbered** ([#242](https://github.com/rchillyard/Gryphon/issues/242)). Gryphon now uses Visitor 1.12.1. Its visited set is a set of generation stamps shared between versions ([Visitor#71](https://github.com/rchillyard/Visitor/issues/71)), which halves the visited set's share of a Dijkstra profile on every graph. And for a graph whose vertices are non-negative `Int`s, with the largest under about twice the vertex count, a weighted traversal now declares Visitor's dense node identity ([Visitor#72](https://github.com/rchillyard/Visitor/issues/72)), so its priority queue's index and its visited set are arrays and neither hashes. The graph checks this once, lazily. Any other graph, including one with sparse `Int` ids, keeps hashing, so the arrays never grow beyond about twice the vertex count. In `DijkstraBench` at 64,000 vertices and degree 16, samples ending in hash lookups fall from 35% to 7%; what remains is the traversal's own cheapest-edge map (#235). Results are unchanged, and there is nothing to migrate |
+| 1.17.5 | **Dijkstra, A\* and Prim number the vertices of any graph, so they stop hashing whatever the vertex type** ([#235](https://github.com/rchillyard/Gryphon/issues/235)). A graph numbers its vertices once, lazily, and a weighted traversal runs on those numbers, so its frontier, visited set and cheapest-edge table are arrays. 1.17.4 did this only for densely numbered `Int` vertices (#242). In `DijkstraBench` the numbered traversal is 1.2–1.8 times faster than the vertex-keyed one, for `Int` and `String` vertices alike; what remains is allocation, boxing and building the result. The vertex-keyed traversal is still available as `runDirect`. For a fixed seed, ties may be broken differently, so a traversal may return a different valid result. `WeightedTraversal.frontierOrdering` and `destination` are deprecated and no longer used; override `priority` instead of `frontierOrdering`. Also new: `ShortestPaths.dijkstraUntil`, which stops at a goal ([#249](https://github.com/rchillyard/Gryphon/issues/249)). Binary-compatible |
 
 ### Migrating to 1.17.2
 

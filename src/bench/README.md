@@ -87,6 +87,11 @@ the fraction of those vertices the goal-directed runs settled, and the ratio of 
 random goals both should be about a half and 2. `ArrayDijkstra` is not in this table: it has no
 goal, and the first table already measures the engine against it.
 
+A third table (#235) times `DijkstraTraversal.run`, which numbers the vertices, against
+`runDirect`, which keys the traversal by the vertices themselves, on the same graph with `Int`
+vertices and again with each vertex renamed to a `String`. It reports both medians and their
+ratio, the saving from numbering. On a laptop that ratio is 1.2–1.8 for both vertex types.
+
 Settings are environment variables, because Bench forks its JVM and `sbt -D...` does not reach
 it: `BENCH_SIZES`, `BENCH_DEGREES`, `BENCH_WARMUP`, `BENCH_REPS`, `BENCH_GOALS`.
 

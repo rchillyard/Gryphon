@@ -57,15 +57,15 @@ see `VisitorDesign.md` in the Visitor repository.
 ## WeightedTraversal — Unified Dijkstra/Prim Base Class
 
 `DijkstraTraversal` and `PrimTraversal` share the same `Traversal.bestFirstWeighted`
-backbone, differing in only three methods:
+backbone, differing in only two methods:
 
 | Method | Dijkstra | Prim |
 |--------|----------|------|
 | `edgeCost(accCost, e, v)` | `Monoid.combine(accCost, e.attribute)` — cumulative | `e.attribute` — edge weight only |
-| `destination(v, e)` | `e.black` — directed | `e.other(v)` — undirected |
 | `filterEdge(e)` | Only `AttributedDirectedEdge` | All edge types |
 
-The result type differs accordingly: Dijkstra produces
+The far end of an edge comes from the adjacency, not from the edge, so neither needs a
+`destination` method (#235). The result type differs accordingly: Dijkstra produces
 `TraversalResult[V, AttributedDirectedEdge[V, E]]`; Prim produces
 `TraversalResult[V, Edge[V, E]]`.
 

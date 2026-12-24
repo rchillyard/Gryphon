@@ -169,9 +169,6 @@ abstract class AbstractGraph[V](vertexMap: VertexMap[V]) extends Graph[V]:
    */
   def order: Int = vertexMap.order
 
-  /** Whether the vertices are densely numbered `Int`s: see [[DenseVertices]] (#242). */
-  private[gryphon] def denselyNumbered: Boolean = vertexMap.denselyNumbered
-
   // `size` is deliberately left abstract here. Until 1.9.0 this class defined it (as `M`) to be
   // `vertexMap.M`, which read a mutable counter that `VertexMap.+` incremented on the *receiver*
   // while returning a fresh map whose own count was always 0. Both concrete graphs overrode it
